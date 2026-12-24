@@ -1,0 +1,108 @@
+"use client";
+
+import type { QrBorderStyle } from "@/types/giftglow";
+import { Sparkles, Snowflake, Star } from "lucide-react";
+
+interface QrBorderFrameProps {
+  qrImageUrl: string;
+  borderStyle: QrBorderStyle;
+  nickname: string;
+  size?: "sm" | "md";
+}
+
+const BORDER_STYLES: Record<
+  QrBorderStyle,
+  {
+    outerClass: string;
+    innerAccent: string;
+    label: string;
+  }
+> = {
+  "golden-wreath": {
+    outerClass:
+      "bg-gradient-to-br from-[#F5D061] via-[#D4AF37] to-[#9A741C] shadow-[0_0_32px_rgba(212,175,55,0.45)]",
+    innerAccent: "ring-2 ring-[#FDFBF7]/70",
+    label: "Golden Wreath",
+  },
+  "emerald-ribbon": {
+    outerClass:
+      "bg-gradient-to-br from-[#0D7A5F] via-[#064E3B] to-[#043628] ring-2 ring-[#D4AF37] shadow-[0_0_32px_rgba(13,122,95,0.5)]",
+    innerAccent: "ring-2 ring-[#F5D061]/80",
+    label: "Emerald Ribbon",
+  },
+  "starlight-gold": {
+    outerClass:
+      "bg-gradient-to-br from-[#1B2B4B] via-[#0B1120] to-[#162440] ring-2 ring-[#F5D061] shadow-[0_0_35px_rgba(245,208,97,0.35)]",
+    innerAccent: "ring-1 ring-[#F5D061]/60",
+    label: "Starlight Gold",
+  },
+  "frosted-holly": {
+    outerClass:
+      "bg-gradient-to-br from-[#FDFBF7] via-[#E8E2D2] to-[#D4AF37] shadow-[0_0_32px_rgba(253,251,247,0.3)]",
+    innerAccent: "ring-2 ring-[#064E3B]/70",
+    label: "Frosted Holly",
+  },
+};
+
+export function QrBorderFrame({
+  qrImageUrl,
+  borderStyle,
+  nickname,
+  size = "md",
+}: QrBorderFrameProps) {
+  const style = BORDER_STYLES[borderStyle] ?? BORDER_STYLES["golden-wreath"];
+  const dimensions =
+    size === "sm" ? "w-44 h-44 sm:w-48 sm:h-48" : "w-56 h-56 sm:w-64 sm:h-64";
+
+  return (
+    <div className="relative inline-flex flex-col items-center">
+      {/* Decorative outer border */}
+      <div
+        className={`relative rounded-3xl p-3 sm:p-3.5 transition-all duration-300 ${style.outerClass}`}
+      >
+        {/* Corner festive accents */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-2 -left-2 flex h-7 w-7 items-center justify-center rounded-full bg-midnight text-gold-bright shadow-md ring-1 ring-gold/60"
+        >
+          {borderStyle === "frosted-holly" ? (
+            <Snowflake className="h-3.5 w-3.5" />
+          ) : borderStyle === "starlight-gold" ? (
+            <Star className="h-3.5 w-3.5 fill-current" />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5" />
+          )}
+        </span>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-midnight text-gold-bright shadow-md ring-1 ring-gold/60"
+        >
+          {borderStyle === "frosted-holly" ? (
+            <Snowflake className="h-3.5 w-3.5" />
+          ) : (
+            <Star className="h-3.5 w-3.5 fill-current" />
+          )}
+        </span>
+
+        {/* Crisp pure-white quiet zone for guaranteed QR scanner readability */}
+        <div
+          className={`rounded-2xl bg-white p-3.5 sm:p-4 shadow-inner ${style.innerAccent}`}
+        >
+          <div className={`relative overflow-hidden rounded-lg bg-white ${dimensions}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={qrImageUrl}
+              alt={`${nickname}'s GCash QR Code`}
+              className="h-full w-full object-contain"
+              loading="eager"
+            />
+          </div>
+        </div>
+      </div>
+
+      <p className="mt-2.5 text-xs font-medium tracking-wide text-warm-white/70">
+        Scan with GCash • {style.label}
+      </p>
+    </div>
+  );
+}
