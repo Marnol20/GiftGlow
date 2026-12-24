@@ -1,119 +1,144 @@
 "use client";
 
 import { motion } from "framer-motion";
+import type {
+  GiftRevealTarget,
+  GiftStyleConfig,
+  TreeConfig,
+} from "@/types/giftglow";
+import { mergeGiftStyle, mergeTreeConfig } from "@/lib/customization";
 
-interface GiftBoxConfig {
-  id: number;
+export interface TreeGiftItem {
+  id: string;
   label: string;
-  boxColor: string;
-  ribbonColor: string;
-  positionClass: string;
-  sizeClass: string;
+  ownerName?: string;
+  style?: Partial<GiftStyleConfig>;
+  target?: GiftRevealTarget;
 }
 
-const GIFT_BOXES: GiftBoxConfig[] = [
+const DEFAULT_GIFTS: TreeGiftItem[] = [
   {
-    id: 1,
+    id: "default-1",
     label: "Golden Gift",
-    boxColor: "from-[#D4AF37] to-[#9E7B19]",
-    ribbonColor: "bg-[#FDFBF7]",
-    positionClass: "left-[8%] bottom-2 sm:left-[12%]",
-    sizeClass: "h-14 w-14 sm:h-16 sm:w-16",
+    style: { wrapColor: "#D4AF37", ribbonColor: "#FDFBF7", bowStyle: "classic", pattern: "sparkle", glowEffect: true },
   },
   {
-    id: 2,
+    id: "default-2",
     label: "Emerald Gift",
-    boxColor: "from-[#0D7A5F] to-[#064E3B]",
-    ribbonColor: "bg-[#F5D061]",
-    positionClass: "left-[26%] -bottom-1 sm:left-[28%]",
-    sizeClass: "h-16 w-16 sm:h-[72px] sm:w-[72px]",
+    style: { wrapColor: "#0D7A5F", ribbonColor: "#F5D061", bowStyle: "double", pattern: "stripes", glowEffect: true },
   },
   {
-    id: 3,
+    id: "default-3",
     label: "Starlight Gift",
-    boxColor: "from-[#1E3A5F] to-[#0F1F3A]",
-    ribbonColor: "bg-[#F5D061]",
-    positionClass: "left-1/2 -translate-x-1/2 -bottom-3",
-    sizeClass: "h-[70px] w-[70px] sm:h-20 sm:w-20",
+    style: { wrapColor: "#1E3A5F", ribbonColor: "#F5D061", bowStyle: "star", pattern: "dots", glowEffect: true },
   },
   {
-    id: 4,
+    id: "default-4",
     label: "Warm Snow Gift",
-    boxColor: "from-[#FDFBF7] to-[#DFD7C3]",
-    ribbonColor: "bg-[#064E3B]",
-    positionClass: "right-[26%] -bottom-1 sm:right-[28%]",
-    sizeClass: "h-16 w-16 sm:h-[72px] sm:w-[72px]",
+    style: { wrapColor: "#B91C1C", ribbonColor: "#FDFBF7", bowStyle: "classic", pattern: "solid", glowEffect: true },
   },
   {
-    id: 5,
+    id: "default-5",
     label: "Royal Pine Gift",
-    boxColor: "from-[#0B664F] to-[#053B2D]",
-    ribbonColor: "bg-[#D4AF37]",
-    positionClass: "right-[8%] bottom-2 sm:right-[12%]",
-    sizeClass: "h-14 w-14 sm:h-16 sm:w-16",
+    style: { wrapColor: "#0B664F", ribbonColor: "#D4AF37", bowStyle: "double", pattern: "sparkle", glowEffect: true },
   },
 ];
 
 const FAIRY_LIGHTS = [
-  { cx: 160, cy: 96, delay: "0s", color: "#F5D061" },
-  { cx: 136, cy: 132, delay: "0.4s", color: "#FDFBF7" },
-  { cx: 184, cy: 138, delay: "0.9s", color: "#F5D061" },
-  { cx: 118, cy: 178, delay: "1.2s", color: "#F5D061" },
-  { cx: 162, cy: 184, delay: "0.2s", color: "#FDFBF7" },
-  { cx: 204, cy: 176, delay: "1.6s", color: "#F5D061" },
-  { cx: 96, cy: 234, delay: "0.7s", color: "#FDFBF7" },
-  { cx: 142, cy: 240, delay: "1.4s", color: "#F5D061" },
-  { cx: 186, cy: 236, delay: "0.3s", color: "#F5D061" },
-  { cx: 226, cy: 232, delay: "1.1s", color: "#FDFBF7" },
-  { cx: 78, cy: 294, delay: "0.5s", color: "#F5D061" },
-  { cx: 126, cy: 300, delay: "1.8s", color: "#FDFBF7" },
-  { cx: 172, cy: 296, delay: "0.8s", color: "#F5D061" },
-  { cx: 214, cy: 302, delay: "1.3s", color: "#FDFBF7" },
-  { cx: 244, cy: 292, delay: "0.1s", color: "#F5D061" },
+  { cx: 160, cy: 96, delay: "0s" },
+  { cx: 136, cy: 132, delay: "0.4s" },
+  { cx: 184, cy: 138, delay: "0.9s" },
+  { cx: 118, cy: 178, delay: "1.2s" },
+  { cx: 162, cy: 184, delay: "0.2s" },
+  { cx: 204, cy: 176, delay: "1.6s" },
+  { cx: 96, cy: 234, delay: "0.7s" },
+  { cx: 142, cy: 240, delay: "1.4s" },
+  { cx: 186, cy: 236, delay: "0.3s" },
+  { cx: 226, cy: 232, delay: "1.1s" },
+  { cx: 78, cy: 294, delay: "0.5s" },
+  { cx: 126, cy: 300, delay: "1.8s" },
+  { cx: 172, cy: 296, delay: "0.8s" },
+  { cx: 214, cy: 302, delay: "1.3s" },
+  { cx: 244, cy: 292, delay: "0.1s" },
 ];
 
+const ORNAMENTS = [
+  { cx: 145, cy: 112 },
+  { cx: 174, cy: 156 },
+  { cx: 128, cy: 196 },
+  { cx: 192, cy: 206 },
+  { cx: 112, cy: 262 },
+  { cx: 160, cy: 268 },
+  { cx: 210, cy: 264 },
+  { cx: 95, cy: 316 },
+  { cx: 152, cy: 320 },
+  { cx: 224, cy: 314 },
+];
+
+const STAR_FILLS: Record<TreeConfig["starStyle"], string> = {
+  gold: "#F5D061",
+  silver: "#E2E8F0",
+  "warm-white": "#FDFBF7",
+  ruby: "#F87171",
+};
+
 interface ChristmasTreeProps {
-  onSelectGift: (giftLabel: string) => void;
+  config?: Partial<TreeConfig>;
+  gifts?: TreeGiftItem[];
+  onSelectGift: (gift: TreeGiftItem) => void;
+  compact?: boolean;
 }
 
-export function ChristmasTree({ onSelectGift }: ChristmasTreeProps) {
+export function ChristmasTree({
+  config,
+  gifts,
+  onSelectGift,
+  compact = false,
+}: ChristmasTreeProps) {
+  const merged = mergeTreeConfig(config);
+  const items = gifts && gifts.length > 0 ? gifts : DEFAULT_GIFTS;
+
+  const glowOpacity =
+    merged.lightingIntensity === "radiant"
+      ? 0.45
+      : merged.lightingIntensity === "bright"
+        ? 0.28
+        : 0.14;
+
+  const arrangementClass =
+    merged.giftArrangement === "arched"
+      ? "flex flex-wrap items-end justify-center gap-3 sm:gap-4"
+      : merged.giftArrangement === "tiered"
+        ? "grid grid-cols-3 sm:grid-cols-4 gap-3 justify-items-center"
+        : "flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5";
+
   return (
-    <div className="relative mx-auto flex w-full max-w-md flex-col items-center pt-2 pb-8 select-none">
+    <div className="relative mx-auto flex w-full max-w-xl flex-col items-center pt-2 pb-4 select-none">
       {/* Ambient radial tree glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-10 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-emerald-glow/20 blur-3xl"
+        className="pointer-events-none absolute top-10 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full blur-3xl transition-colors duration-500"
+        style={{ backgroundColor: merged.treeColor, opacity: glowOpacity }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-4 left-1/2 h-32 w-32 -translate-x-1/2 rounded-full bg-gold/20 blur-2xl"
+        className="pointer-events-none absolute top-4 left-1/2 h-32 w-32 -translate-x-1/2 rounded-full blur-2xl"
+        style={{
+          backgroundColor: STAR_FILLS[merged.starStyle],
+          opacity: glowOpacity,
+        }}
       />
 
       {/* Glowing Christmas Tree SVG */}
       <svg
         viewBox="0 0 320 390"
-        className="relative z-10 h-auto w-full max-w-[330px] drop-shadow-[0_18px_35px_rgba(0,0,0,0.6)] sm:max-w-[370px]"
+        className={`relative z-10 h-auto w-full drop-shadow-[0_18px_35px_rgba(0,0,0,0.6)] ${
+          compact ? "max-w-[230px]" : "max-w-[310px] sm:max-w-[350px]"
+        }`}
         role="img"
         aria-label="Glowing interactive Christmas tree"
       >
         <defs>
-          <linearGradient id="pineTier1" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#149A76" />
-            <stop offset="100%" stopColor="#064E3B" />
-          </linearGradient>
-          <linearGradient id="pineTier2" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0F8263" />
-            <stop offset="100%" stopColor="#053F30" />
-          </linearGradient>
-          <linearGradient id="pineTier3" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0B6C52" />
-            <stop offset="100%" stopColor="#043327" />
-          </linearGradient>
-          <linearGradient id="goldStar" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#FFF4C2" />
-            <stop offset="50%" stopColor="#F5D061" />
-            <stop offset="100%" stopColor="#C49A28" />
-          </linearGradient>
           <filter id="starGlow" x="-40%" y="-40%" width="180%" height="180%">
             <feGaussianBlur stdDeviation="5" result="blur" />
             <feMerge>
@@ -132,24 +157,26 @@ export function ChristmasTree({ onSelectGift }: ChristmasTreeProps) {
         {/* Bottom tier */}
         <path
           d="M160 198 L44 334 Q160 352 276 334 Z"
-          fill="url(#pineTier3)"
-          stroke="rgba(212,175,55,0.22)"
+          fill={merged.treeColor}
+          fillOpacity="0.82"
+          stroke="rgba(212,175,55,0.25)"
           strokeWidth="1.5"
         />
 
         {/* Middle tier */}
         <path
           d="M160 128 L68 258 Q160 274 252 258 Z"
-          fill="url(#pineTier2)"
-          stroke="rgba(212,175,55,0.25)"
+          fill={merged.treeColor}
+          fillOpacity="0.92"
+          stroke="rgba(212,175,55,0.28)"
           strokeWidth="1.5"
         />
 
         {/* Top tier */}
         <path
           d="M160 56 L96 178 Q160 192 224 178 Z"
-          fill="url(#pineTier1)"
-          stroke="rgba(245,208,97,0.3)"
+          fill={merged.treeColor}
+          stroke="rgba(245,208,97,0.35)"
           strokeWidth="1.5"
         />
 
@@ -157,44 +184,66 @@ export function ChristmasTree({ onSelectGift }: ChristmasTreeProps) {
         <path
           d="M114 152 Q160 176 206 150"
           fill="none"
-          stroke="rgba(245,208,97,0.65)"
+          stroke={merged.lightColor}
+          strokeOpacity="0.55"
           strokeWidth="2.5"
           strokeLinecap="round"
         />
         <path
           d="M88 228 Q160 256 232 226"
           fill="none"
-          stroke="rgba(245,208,97,0.6)"
+          stroke={merged.lightColor}
+          strokeOpacity="0.5"
           strokeWidth="2.5"
           strokeLinecap="round"
         />
         <path
           d="M62 302 Q160 332 258 300"
           fill="none"
-          stroke="rgba(245,208,97,0.55)"
+          stroke={merged.lightColor}
+          strokeOpacity="0.45"
           strokeWidth="2.5"
           strokeLinecap="round"
         />
 
+        {/* Ornaments */}
+        {ORNAMENTS.map((orn, idx) => (
+          <circle
+            key={`orn-${idx}`}
+            cx={orn.cx}
+            cy={orn.cy}
+            r="5.5"
+            fill={merged.ornamentColor}
+            stroke="rgba(255,255,255,0.45)"
+            strokeWidth="1"
+          />
+        ))}
+
         {/* Twinkling fairy lights */}
         {FAIRY_LIGHTS.map((light, idx) => (
-          <g key={idx}>
+          <g key={`light-${idx}`}>
             <circle
               cx={light.cx}
               cy={light.cy}
-              r="8"
-              fill={light.color}
-              opacity="0.22"
+              r={merged.lightingIntensity === "radiant" ? 10 : 7.5}
+              fill={merged.lightColor}
+              opacity={glowOpacity}
               className="animate-twinkle"
-              style={{ animationDelay: light.delay, transformOrigin: `${light.cx}px ${light.cy}px` }}
+              style={{
+                animationDelay: light.delay,
+                transformOrigin: `${light.cx}px ${light.cy}px`,
+              }}
             />
             <circle
               cx={light.cx}
               cy={light.cy}
               r="3.8"
-              fill={light.color}
+              fill={merged.lightColor}
               className="animate-twinkle"
-              style={{ animationDelay: light.delay, transformOrigin: `${light.cx}px ${light.cy}px` }}
+              style={{
+                animationDelay: light.delay,
+                transformOrigin: `${light.cx}px ${light.cy}px`,
+              }}
             />
           </g>
         ))}
@@ -202,52 +251,113 @@ export function ChristmasTree({ onSelectGift }: ChristmasTreeProps) {
         {/* Glowing Star Topper */}
         <polygon
           points="160,16 168,36 190,38 173,52 178,72 160,61 142,72 147,52 130,38 152,36"
-          fill="url(#goldStar)"
+          fill={STAR_FILLS[merged.starStyle]}
           filter="url(#starGlow)"
         />
       </svg>
 
       {/* Interactive Clickable Gift Boxes */}
-      <div className="relative z-20 -mt-12 h-24 w-full max-w-[360px] sm:max-w-[400px]">
-        {GIFT_BOXES.map((gift, index) => (
-          <motion.button
-            key={gift.id}
-            type="button"
-            onClick={() => onSelectGift(gift.label)}
-            aria-label={`Unwrap ${gift.label}`}
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 + index * 0.08, duration: 0.45 }}
-            whileHover={{ scale: 1.12, y: -6 }}
-            whileTap={{ scale: 0.94 }}
-            className={`group absolute ${gift.positionClass} ${gift.sizeClass} cursor-pointer rounded-xl bg-gradient-to-br ${gift.boxColor} shadow-[0_10px_25px_rgba(0,0,0,0.55)] ring-1 ring-gold/50 transition-shadow hover:shadow-[0_0_24px_rgba(245,208,97,0.55)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-bright`}
-          >
-            {/* Lid top highlight */}
-            <span className="absolute inset-x-0 top-0 h-3 rounded-t-xl bg-white/15" />
-            {/* Vertical ribbon */}
-            <span
-              className={`absolute inset-y-0 left-1/2 w-2.5 -translate-x-1/2 ${gift.ribbonColor} opacity-90`}
-            />
-            {/* Horizontal ribbon */}
-            <span
-              className={`absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 ${gift.ribbonColor} opacity-90`}
-            />
-            {/* Bow */}
-            <span className="absolute -top-2.5 left-1/2 flex -translate-x-1/2 gap-0.5">
-              <span
-                className={`h-3 w-3 -rotate-12 rounded-full ${gift.ribbonColor} shadow-sm`}
-              />
-              <span
-                className={`h-3 w-3 rotate-12 rounded-full ${gift.ribbonColor} shadow-sm`}
-              />
-            </span>
-          </motion.button>
-        ))}
+      <div className={`relative z-20 -mt-6 w-full px-2 ${arrangementClass}`}>
+        {items.map((gift, index) => {
+          const style = mergeGiftStyle(gift.style);
+          const patternBg =
+            style.pattern === "stripes"
+              ? "repeating-linear-gradient(45deg, rgba(255,255,255,0.14) 0px, rgba(255,255,255,0.14) 5px, transparent 5px, transparent 10px)"
+              : style.pattern === "dots"
+                ? "radial-gradient(rgba(255,255,255,0.28) 2px, transparent 2px)"
+                : "none";
+
+          return (
+            <motion.button
+              key={gift.id}
+              type="button"
+              onClick={() => onSelectGift(gift)}
+              aria-label={`Unwrap ${gift.ownerName ? `${gift.ownerName}'s gift` : gift.label}`}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: Math.min(index * 0.05, 0.4), duration: 0.35 }}
+              whileHover={{ scale: 1.1, y: -5 }}
+              whileTap={{ scale: 0.94 }}
+              className="group relative flex flex-col items-center focus-visible:outline-none"
+            >
+              <div
+                className={`relative ${compact ? "h-14 w-14" : "h-16 w-16 sm:h-[72px] sm:w-[72px]"} cursor-pointer rounded-xl ring-1 ring-gold/50 transition-shadow ${
+                  style.glowEffect
+                    ? "shadow-[0_10px_24px_rgba(0,0,0,0.5),0_0_18px_rgba(245,208,97,0.3)] group-hover:shadow-[0_0_26px_rgba(245,208,97,0.65)]"
+                    : "shadow-[0_10px_24px_rgba(0,0,0,0.5)]"
+                }`}
+                style={{
+                  backgroundColor: style.wrapColor,
+                  backgroundImage: patternBg,
+                  backgroundSize: style.pattern === "dots" ? "10px 10px" : undefined,
+                }}
+              >
+                {/* Lid highlight */}
+                <span className="absolute inset-x-0 top-0 h-2.5 rounded-t-xl bg-white/15" />
+                {/* Vertical ribbon */}
+                <span
+                  className="absolute inset-y-0 left-1/2 w-2.5 -translate-x-1/2 opacity-90"
+                  style={{ backgroundColor: style.ribbonColor }}
+                />
+                {/* Horizontal ribbon */}
+                <span
+                  className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 opacity-90"
+                  style={{ backgroundColor: style.ribbonColor }}
+                />
+                {/* Bow */}
+                <span className="absolute -top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-0.5">
+                  {style.bowStyle === "star" ? (
+                    <span
+                      className="text-sm leading-none drop-shadow"
+                      style={{ color: style.ribbonColor }}
+                    >
+                      ★
+                    </span>
+                  ) : (
+                    <>
+                      <span
+                        className="h-3 w-3 -rotate-12 rounded-full shadow-sm"
+                        style={{ backgroundColor: style.ribbonColor }}
+                      />
+                      {style.bowStyle === "double" && (
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shadow-sm"
+                          style={{ backgroundColor: style.ribbonColor }}
+                        />
+                      )}
+                      <span
+                        className="h-3 w-3 rotate-12 rounded-full shadow-sm"
+                        style={{ backgroundColor: style.ribbonColor }}
+                      />
+                    </>
+                  )}
+                </span>
+                {/* Sparkle overlay */}
+                {style.pattern === "sparkle" && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1.5 right-1.5 text-[10px] text-gold-bright"
+                  >
+                    ✦
+                  </span>
+                )}
+              </div>
+
+              {gift.ownerName && (
+                <span className="mt-1.5 max-w-[84px] truncate rounded-full bg-midnight/85 px-2 py-0.5 text-[10px] font-semibold text-warm-white/90 ring-1 ring-gold/25">
+                  {gift.ownerName}
+                </span>
+              )}
+            </motion.button>
+          );
+        })}
       </div>
 
-      <p className="mt-4 text-center text-xs font-medium tracking-wide text-gold-bright/90 sm:text-sm">
-        Tap any glowing gift box under the tree to unwrap it
-      </p>
+      {!compact && (
+        <p className="mt-4 text-center text-xs font-medium tracking-wide text-gold-bright/90 sm:text-sm">
+          Tap any glowing gift box under the tree to unwrap it
+        </p>
+      )}
     </div>
   );
 }

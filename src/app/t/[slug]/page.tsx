@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { TreePine } from "lucide-react";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { DEMO_TREE, FALLBACK_CHRISTMAS_MESSAGES } from "@/lib/constants";
-import type { GiftGlowTree, TreeWish } from "@/types/giftglow";
+import {
+  DEMO_CONTRIBUTORS,
+  DEMO_TREE,
+  FALLBACK_CHRISTMAS_MESSAGES,
+} from "@/lib/constants";
+import type { GiftGlowTree, TreeContributor, TreeWish } from "@/types/giftglow";
 import { TreeExperience } from "@/components/TreeExperience";
 
 interface TreePageProps {
@@ -51,6 +55,7 @@ export default async function PublicTreePage({ params }: TreePageProps) {
     return (
       <TreeExperience
         tree={DEMO_TREE}
+        contributors={DEMO_CONTRIBUTORS}
         messages={FALLBACK_CHRISTMAS_MESSAGES}
         isDemo
       />
@@ -59,6 +64,7 @@ export default async function PublicTreePage({ params }: TreePageProps) {
 
   const supabase = await createServerSupabaseClient();
   let tree: GiftGlowTree | null = null;
+  let contributors: TreeContributor[] = [];
   let messages: string[] = FALLBACK_CHRISTMAS_MESSAGES;
   let initialWishes: TreeWish[] = [];
 
@@ -66,7 +72,9 @@ export default async function PublicTreePage({ params }: TreePageProps) {
     const [{ data: treeData }, { data: messageRows }] = await Promise.all([
       supabase
         .from("trees")
-        .select("id, slug, nickname, qr_image_url, qr_border_style, custom_messages")
+        .select(
+          "id, slug, nickname, greeting, payment_platform, qr_image_url, qr_border_style, tree_config, owner_gift_style, custom_messages"
+        )
         .eq("slug", normalizedSlug)
         .maybeSingle(),
       supabase
@@ -77,15 +85,29 @@ export default async function PublicTreePage({ params }: TreePageProps) {
 
     if (treeData) {
       tree = treeData as GiftGlowTree;
-      const { data: wishRows } = await supabase
-        .from("tree_wishes")
-        .select("id, tree_id, visitor_name, message, reaction, created_at")
-        .eq("tree_id", tree.id)
-        .order("created_at", { ascending: false })
-        .limit(12);
+      const [{ data: wishRows }, { data: contribRows }] = await Promise.all([
+        supabase
+          .from("tree_wishes")
+          .select("id, tree_id, visitor_name, message, reaction, created_at")
+          .eq("tree_id", tree.id)
+          .order("created_at", { ascending: false })
+          .limit(12),
+        supabase
+          .from("tree_contributors")
+          .select(
+            "id, tree_id, nickname, payment_platform, qr_image_url, qr_border_style, gift_style, status"
+          )
+          .eq("tree_id", tree.id)
+          .eq("status", "approved")
+          .order("created_at", { ascending: true })
+          .limit(20),
+      ]);
 
       if (wishRows) {
         initialWishes = wishRows as TreeWish[];
+      }
+      if (contribRows) {
+        contributors = contribRows as TreeContributor[];
       }
     }
 
@@ -139,6 +161,7 @@ export default async function PublicTreePage({ params }: TreePageProps) {
   return (
     <TreeExperience
       tree={tree}
+      contributors={contributors}
       messages={messages}
       initialWishes={initialWishes}
     />

@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Download, Gift, RefreshCw, Sparkles, X } from "lucide-react";
-import type { GiftGlowTree } from "@/types/giftglow";
+import type { GiftRevealTarget } from "@/types/giftglow";
+import { getPaymentPlatform } from "@/lib/constants";
 import { downloadFramedQrCard } from "@/lib/qrDownload";
 import { QrBorderFrame } from "./QrBorderFrame";
 
@@ -11,29 +12,33 @@ interface GiftRevealModalProps {
   isOpen: boolean;
   onClose: () => void;
   onNextMessage: () => void;
-  tree: GiftGlowTree;
+  target: GiftRevealTarget;
   message: string;
   giftLabel: string;
+  isDemo?: boolean;
 }
 
 export function GiftRevealModal({
   isOpen,
   onClose,
   onNextMessage,
-  tree,
+  target,
   message,
   giftLabel,
+  isDemo = false,
 }: GiftRevealModalProps) {
   const [downloading, setDownloading] = useState(false);
+  const platform = getPaymentPlatform(target.payment_platform);
 
   const handleDownloadQr = async () => {
     setDownloading(true);
     try {
       await downloadFramedQrCard({
-        qrImageUrl: tree.qr_image_url,
-        nickname: tree.nickname,
-        slug: tree.slug,
-        borderStyle: tree.qr_border_style,
+        qrImageUrl: target.qr_image_url,
+        nickname: target.nickname,
+        slug: target.slug,
+        borderStyle: target.qr_border_style,
+        paymentPlatform: target.payment_platform,
       });
     } finally {
       setDownloading(false);
@@ -87,23 +92,26 @@ export function GiftRevealModal({
               {giftLabel} Unwrapped
             </div>
 
-            {/* Owner nickname */}
+            {/* Owner / Contributor nickname */}
             <h2
               id="gift-reveal-title"
               className="font-display text-2xl font-bold tracking-tight text-warm-white sm:text-3xl"
             >
-              <span className="gold-text-gradient">{tree.nickname}</span>
+              <span className="gold-text-gradient">{target.nickname}</span>
             </h2>
             <p className="mt-1 text-xs text-warm-white/65">
-              Send a little Christmas cheer via GCash
+              {target.roleLabel ? `${target.roleLabel} • ` : ""}
+              Send a little Christmas cheer via {platform.name}
             </p>
 
             {/* QR Code with customized border */}
             <div className="my-5 flex justify-center">
               <QrBorderFrame
-                qrImageUrl={tree.qr_image_url}
-                borderStyle={tree.qr_border_style}
-                nickname={tree.nickname}
+                qrImageUrl={target.qr_image_url}
+                borderStyle={target.qr_border_style}
+                nickname={target.nickname}
+                paymentPlatform={target.payment_platform}
+                isDemo={isDemo}
               />
             </div>
 

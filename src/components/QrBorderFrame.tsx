@@ -1,12 +1,15 @@
 "use client";
 
-import type { QrBorderStyle } from "@/types/giftglow";
+import type { PaymentPlatformId, QrBorderStyle } from "@/types/giftglow";
+import { getPaymentPlatform } from "@/lib/constants";
 import { Sparkles, Snowflake, Star } from "lucide-react";
 
 interface QrBorderFrameProps {
   qrImageUrl: string;
   borderStyle: QrBorderStyle;
   nickname: string;
+  paymentPlatform?: PaymentPlatformId;
+  isDemo?: boolean;
   size?: "sm" | "md";
 }
 
@@ -48,9 +51,12 @@ export function QrBorderFrame({
   qrImageUrl,
   borderStyle,
   nickname,
+  paymentPlatform = "gcash",
+  isDemo = false,
   size = "md",
 }: QrBorderFrameProps) {
   const style = BORDER_STYLES[borderStyle] ?? BORDER_STYLES["golden-wreath"];
+  const platform = getPaymentPlatform(paymentPlatform);
   const dimensions =
     size === "sm" ? "w-44 h-44 sm:w-48 sm:h-48" : "w-56 h-56 sm:w-64 sm:h-64";
 
@@ -92,7 +98,7 @@ export function QrBorderFrame({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={qrImageUrl}
-              alt={`${nickname}'s GCash QR Code`}
+              alt={`${nickname}'s ${platform.name} QR Code`}
               className="h-full w-full object-contain"
               loading="eager"
             />
@@ -100,9 +106,25 @@ export function QrBorderFrame({
         </div>
       </div>
 
-      <p className="mt-2.5 text-xs font-medium tracking-wide text-warm-white/70">
-        Scan with GCash • {style.label}
-      </p>
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-midnight-light/90 px-3 py-1 text-xs font-semibold text-warm-white"
+        >
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ backgroundColor: platform.accentColor }}
+          />
+          {platform.name}
+        </span>
+        <span className="text-xs font-medium text-warm-white/65">
+          {style.label}
+        </span>
+        {isDemo && (
+          <span className="rounded-full bg-gold/20 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-gold-bright uppercase">
+            Sample QR Only
+          </span>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import type { QrBorderStyle } from "@/types/giftglow";
+import type { PaymentPlatformId, QrBorderStyle } from "@/types/giftglow";
+import { getPaymentPlatform } from "@/lib/constants";
 
 const BORDER_PALETTES: Record<
   QrBorderStyle,
@@ -47,9 +48,11 @@ export async function downloadFramedQrCard(options: {
   nickname: string;
   slug: string;
   borderStyle: QrBorderStyle;
+  paymentPlatform?: PaymentPlatformId;
 }): Promise<void> {
-  const { qrImageUrl, nickname, slug, borderStyle } = options;
-  const filename = `giftglow-${slug}-qr.png`;
+  const { qrImageUrl, nickname, slug, borderStyle, paymentPlatform = "gcash" } = options;
+  const platform = getPaymentPlatform(paymentPlatform);
+  const filename = `giftglow-${slug}-${platform.id}-qr.png`;
 
   try {
     const img = await loadImage(qrImageUrl);
@@ -124,7 +127,7 @@ export async function downloadFramedQrCard(options: {
     // Footer instruction
     ctx.fillStyle = "#FDFBF7";
     ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText("Scan or Upload in GCash", width / 2, 745);
+    ctx.fillText(`Scan or Upload in ${platform.name}`, width / 2, 745);
 
     ctx.fillStyle = "rgba(245, 208, 97, 0.85)";
     ctx.font = "500 18px system-ui, sans-serif";
