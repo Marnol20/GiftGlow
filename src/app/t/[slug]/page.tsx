@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { TreePine } from "lucide-react";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import {
+  getDB,
+  mapContributorRow,
+  mapTreeRow,
+  type DbContributorRow,
+  type DbTreeRow,
+} from "@/lib/cloudflare/db";
 import {
   DEMO_CONTRIBUTORS,
   DEMO_TREE,
@@ -23,22 +29,21 @@ export async function generateMetadata({
   let nickname = normalizedSlug === "demo" ? DEMO_TREE.nickname : normalizedSlug;
 
   if (normalizedSlug !== "demo") {
-    const supabase = await createServerSupabaseClient();
-    if (supabase) {
-      const { data } = await supabase
-        .from("trees")
-        .select("nickname")
-        .eq("slug", normalizedSlug)
-        .maybeSingle();
-      if (data?.nickname) {
-        nickname = data.nickname;
+    const db = await getDB();
+    if (db) {
+      const row = await db
+        .prepare("SELECT nickname FROM trees WHERE slug = ?")
+        .bind(normalizedSlug)
+        .first<{ nickname: string }>();
+      if (row?.nickname) {
+        nickname = row.nickname;
       }
     }
   }
 
   return {
     title: `${nickname}'s Christmas Tree — GiftGlow`,
-    description: `Unwrap a glowing gift box under ${nickname}'s Christmas tree to reveal a holiday message and GCash QR code.`,
+    description: `Unwrap a glowing gift box under ${nickname}'s Christmas tree to reveal a holiday message and payment QR code.`,
     openGraph: {
       title: `${nickname}'s Christmas Tree — GiftGlow`,
       description: `Tap a glowing gift box under ${nickname}'s tree to unwrap a Christmas surprise!`,
@@ -62,58 +67,47 @@ export default async function PublicTreePage({ params }: TreePageProps) {
     );
   }
 
-  const supabase = await createServerSupabaseClient();
+  const db = await getDB();
   let tree: GiftGlowTree | null = null;
   let contributors: TreeContributor[] = [];
   let messages: string[] = FALLBACK_CHRISTMAS_MESSAGES;
   let initialWishes: TreeWish[] = [];
 
-  if (supabase) {
-    const [{ data: treeData }, { data: messageRows }] = await Promise.all([
-      supabase
-        .from("trees")
-        .select(
-          "id, slug, nickname, greeting, payment_platform, qr_image_url, qr_border_style, tree_config, owner_gift_style, custom_messages"
-        )
-        .eq("slug", normalizedSlug)
-        .maybeSingle(),
-      supabase
-        .from("christmas_messages")
-        .select("content")
-        .eq("is_active", true),
+  if (db) {
+    const [treeRow, messageRes] = await Promise.all([
+      db
+        .prepare("SELECT * FROM trees WHERE slug = ? AND is_public = 1")
+        .bind(normalizedSlug)
+        .first<DbTreeRow>(),
+      db
+        .prepare("SELECT content FROM christmas_messages WHERE is_active = 1")
+        .all<{ content: string }>(),
     ]);
 
-    if (treeData) {
-      tree = treeData as GiftGlowTree;
-      const [{ data: wishRows }, { data: contribRows }] = await Promise.all([
-        supabase
-          .from("tree_wishes")
-          .select("id, tree_id, visitor_name, message, reaction, created_at")
-          .eq("tree_id", tree.id)
-          .order("created_at", { ascending: false })
-          .limit(12),
-        supabase
-          .from("tree_contributors")
-          .select(
-            "id, tree_id, nickname, payment_platform, qr_image_url, qr_border_style, gift_style, status"
+    if (treeRow) {
+      tree = mapTreeRow(treeRow);
+      const [wishRes, contribRes] = await Promise.all([
+        db
+          .prepare(
+            "SELECT id, tree_id, visitor_name, message, reaction, created_at FROM tree_wishes WHERE tree_id = ? ORDER BY created_at DESC LIMIT 12"
           )
-          .eq("tree_id", tree.id)
-          .eq("status", "approved")
-          .order("created_at", { ascending: true })
-          .limit(20),
+          .bind(tree.id)
+          .all<TreeWish>(),
+        db
+          .prepare(
+            "SELECT * FROM tree_contributors WHERE tree_id = ? AND status = 'approved' ORDER BY created_at ASC LIMIT 20"
+          )
+          .bind(tree.id)
+          .all<DbContributorRow>(),
       ]);
 
-      if (wishRows) {
-        initialWishes = wishRows as TreeWish[];
-      }
-      if (contribRows) {
-        contributors = contribRows as TreeContributor[];
-      }
+      initialWishes = wishRes.results ?? [];
+      contributors = (contribRes.results ?? []).map(mapContributorRow);
     }
 
     const dbMessages =
-      messageRows && messageRows.length > 0
-        ? messageRows.map((row: { content: string }) => row.content)
+      messageRes.results && messageRes.results.length > 0
+        ? messageRes.results.map((r) => r.content)
         : FALLBACK_CHRISTMAS_MESSAGES;
 
     const ownerMessages = (tree?.custom_messages ?? []).filter(

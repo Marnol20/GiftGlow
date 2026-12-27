@@ -1,3 +1,17 @@
+export type OccasionId =
+  | "christmas"
+  | "new-year"
+  | "birthday"
+  | "anniversary"
+  | "wedding"
+  | "graduation"
+  | "valentines"
+  | "baby-shower"
+  | "halloween"
+  | "mothers-day"
+  | "fathers-day"
+  | "custom";
+
 export type QrBorderStyle =
   | "golden-wreath"
   | "emerald-ribbon"
@@ -71,6 +85,8 @@ export interface GiftGlowTree {
   user_id?: string;
   slug: string;
   nickname: string;
+  occasion?: OccasionId;
+  occasion_label?: string | null;
   greeting?: string;
   payment_platform?: PaymentPlatformId;
   qr_image_url: string;

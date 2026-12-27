@@ -1,31 +1,39 @@
 import Link from "next/link";
-import { Gift, QrCode, ShieldCheck, Sparkles, TreePine } from "lucide-react";
+import {
+  Gift,
+  Palette,
+  ShieldCheck,
+  Sparkles,
+  TreePine,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { Snowfall } from "@/components/Snowfall";
 
 const FEATURES = [
   {
-    icon: TreePine,
-    title: "Interactive Glowing Tree",
+    icon: Users,
+    title: "Collaborative Multi-Contributor Trees",
     description:
-      "A magical emerald-and-gold Christmas tree with clickable gift boxes designed for mobile and desktop.",
+      "Invite up to 20 family members or friends via a unique link so everyone can add their own gift box and payment QR to one shared tree.",
   },
   {
-    icon: QrCode,
-    title: "Framed Scannable GCash QR",
+    icon: Wallet,
+    title: "Multiple Payment Platforms",
     description:
-      "Upload your GCash QR code and pair it with a festive border, engineered with a crisp white quiet zone for instant scanning.",
+      "Supports GCash, Maya, GoTyme, SeaBank, QRPh / Bank QR, PayPal QR, and other QR wallets—framed in a crisp white quiet zone for instant scanning.",
   },
   {
-    icon: Gift,
-    title: "Randomized Holiday Messages",
+    icon: Palette,
+    title: "8 Themes & Random Decoration Generator",
     description:
-      "Every unwrapped gift reveals your nickname, QR code, and a warm randomized Christmas message.",
+      "Customize tree colors, lights, ornaments, snowfall, and gift wrapping—or click Randomize Decorations and Shuffle Gifts with Undo/Redo.",
   },
   {
     icon: ShieldCheck,
-    title: "Private & Secure by Design",
+    title: "Guided Tutorial & QR-Only Security",
     description:
-      "Backed by Supabase Row-Level Security so only you can edit your tree while friends unwrap gifts with no login required.",
+      "Includes a 9-step beginner tutorial and Supabase Row-Level Security. GiftGlow displays QR codes only—never passwords, OTPs, or MPINs.",
   },
 ];
 
@@ -69,18 +77,18 @@ export default function HomePage() {
       <section className="mx-auto my-12 flex w-full max-w-3xl flex-col items-center text-center sm:my-16">
         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold/35 bg-emerald-deep/45 px-4 py-1.5 text-xs font-semibold tracking-wider text-gold-bright uppercase">
           <Sparkles className="h-3.5 w-3.5" />
-          Magical Christmas Gifting
+          Multi-Occasion Collaborative Gifting Platform
         </div>
 
         <h1 className="font-display text-4xl leading-tight font-bold tracking-tight text-warm-white sm:text-6xl">
-          Share Your{" "}
-          <span className="gold-text-gradient">Glowing Christmas Tree</span>
+          Celebrate Every{" "}
+          <span className="gold-text-gradient">Magical Occasion</span>
         </h1>
 
         <p className="mt-5 max-w-xl text-base leading-relaxed text-warm-white/75 sm:text-lg">
-          Create your own interactive Christmas wonderland in minutes. Friends
-          and family tap a glowing gift box to reveal your nickname, custom-framed
-          GCash QR code, and a festive holiday message.
+          Create interactive celebration spaces for Christmas, New Year,
+          Birthdays, Weddings, Graduations &amp; more. Invite up to 20
+          contributors and share framed payment QR gifts in one magical link.
         </p>
 
         <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">

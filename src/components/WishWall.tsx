@@ -2,7 +2,6 @@
 
 import { FormEvent, useState } from "react";
 import { Heart, Loader2, MessageSquareHeart, Send } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import type { TreeWish, WishReaction } from "@/types/giftglow";
 
 const REACTION_OPTIONS: { id: WishReaction; label: string; emoji: string }[] = [
@@ -44,7 +43,6 @@ export function WishWall({
   initialWishes,
   isDemo = false,
 }: WishWallProps) {
-  const supabase = createClient();
   const [wishes, setWishes] = useState<TreeWish[]>(
     isDemo && initialWishes.length === 0 ? DEMO_INITIAL_WISHES : initialWishes
   );
@@ -76,7 +74,7 @@ export function WishWall({
 
     setSubmitting(true);
     try {
-      if (isDemo || !supabase) {
+      if (isDemo) {
         const localWish: TreeWish = {
           id: `local-${Date.now()}`,
           tree_id: treeId,
@@ -87,20 +85,20 @@ export function WishWall({
         };
         setWishes((prev) => [localWish, ...prev]);
       } else {
-        const { data, error: insertError } = await supabase
-          .from("tree_wishes")
-          .insert({
+        const res = await fetch("/api/wishes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
             tree_id: treeId,
             visitor_name: cleanName,
             message: cleanMsg,
             reaction,
-          })
-          .select("id, tree_id, visitor_name, message, reaction, created_at")
-          .single();
-
-        if (insertError) throw insertError;
-        if (data) {
-          setWishes((prev) => [data as TreeWish, ...prev]);
+          }),
+        });
+        const data = (await res.json()) as { wish?: TreeWish; error?: string };
+        if (!res.ok) throw new Error(data.error || "Could not post wish.");
+        if (data.wish) {
+          setWishes((prev) => [data.wish!, ...prev]);
         }
       }
 

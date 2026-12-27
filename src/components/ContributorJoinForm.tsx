@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -12,7 +12,6 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import {
   ALLOWED_QR_MIME_TYPES,
   APP_LIMITS,
@@ -21,45 +20,62 @@ import {
   PAYMENT_PLATFORMS,
   QR_BORDER_OPTIONS,
 } from "@/lib/constants";
-import { mergeGiftStyle, randomizeGiftStyle } from "@/lib/customization";
+import {
+  mergeGiftStyle,
+  mergeTreeConfig,
+  randomizeGiftStyle,
+} from "@/lib/customization";
 import type {
+  GiftGlowTree,
   GiftStyleConfig,
   PaymentPlatformId,
   QrBorderStyle,
   TreeContributor,
 } from "@/types/giftglow";
+import { CelebrationCanvas } from "./CelebrationCanvas";
+import type { TreeGiftItem } from "./ChristmasTree";
 import { QrBorderFrame } from "./QrBorderFrame";
+import { Snowfall } from "./Snowfall";
 
 interface ContributorJoinFormProps {
-  treeId: string;
-  treeSlug: string;
-  treeOwnerNickname: string;
-  requireApproval: boolean;
+  tree: GiftGlowTree;
+  otherContributors: TreeContributor[];
   activeContributorCount: number;
+  initialUserId: string | null;
+  initialContribution: TreeContributor | null;
 }
 
 export function ContributorJoinForm({
-  treeId,
-  treeSlug,
-  treeOwnerNickname,
-  requireApproval,
+  tree,
+  otherContributors,
   activeContributorCount,
+  initialUserId,
+  initialContribution,
 }: ContributorJoinFormProps) {
-  const supabase = createClient();
-
-  const [checking, setChecking] = useState(true);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [existingId, setExistingId] = useState<string | null>(null);
-  const [status, setStatus] = useState<"approved" | "pending" | null>(null);
-
-  const [nickname, setNickname] = useState("");
-  const [paymentPlatform, setPaymentPlatform] =
-    useState<PaymentPlatformId>("gcash");
-  const [borderStyle, setBorderStyle] = useState<QrBorderStyle>("golden-wreath");
-  const [giftStyle, setGiftStyle] = useState<GiftStyleConfig>(DEFAULT_GIFT_STYLE);
-  const [qrImageUrl, setQrImageUrl] = useState("/demo-qr.svg");
+  const [existingId, setExistingId] = useState<string | null>(
+    initialContribution?.id ?? null
+  );
+  const [hasLeft, setHasLeft] = useState(false);
+  const [nickname, setNickname] = useState(initialContribution?.nickname ?? "");
+  const [paymentPlatform, setPaymentPlatform] = useState<PaymentPlatformId>(
+    initialContribution?.payment_platform ?? "gcash"
+  );
+  const [borderStyle, setBorderStyle] = useState<QrBorderStyle>(
+    initialContribution?.qr_border_style ?? "golden-wreath"
+  );
+  const [giftStyle, setGiftStyle] = useState<GiftStyleConfig>(
+    initialContribution
+      ? mergeGiftStyle(initialContribution.gift_style)
+      : DEFAULT_GIFT_STYLE
+  );
+  const [qrImageUrl, setQrImageUrl] = useState(
+    initialContribution?.qr_image_url ?? "/demo-qr.svg"
+  );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [selectedPreviewGift, setSelectedPreviewGift] = useState<string | null>(
+    null
+  );
 
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -69,49 +85,42 @@ export function ContributorJoinForm({
   const isLimitReached =
     !existingId && activeContributorCount >= APP_LIMITS.maxContributorsPerTree;
 
-  useEffect(() => {
-    let active = true;
-    async function loadSession() {
-      if (!supabase) {
-        if (active) setChecking(false);
-        return;
-      }
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+  const mergedTreeConfig = useMemo(
+    () => mergeTreeConfig(tree.tree_config),
+    [tree.tree_config]
+  );
 
-      if (!active) return;
+  // Real-time reactive gift list combining owner + other participants + user's live gift
+  const liveTreeGifts: TreeGiftItem[] = useMemo(() => {
+    const ownerGift: TreeGiftItem = {
+      id: `owner-${tree.id}`,
+      label: `${tree.nickname}'s Gift (Owner)`,
+      ownerName: tree.nickname,
+      style: mergeGiftStyle(tree.owner_gift_style),
+    };
 
-      if (user) {
-        setUserId(user.id);
-        const { data: existing } = await supabase
-          .from("tree_contributors")
-          .select(
-            "id, nickname, payment_platform, qr_image_url, qr_border_style, gift_style, status"
-          )
-          .eq("tree_id", treeId)
-          .eq("user_id", user.id)
-          .maybeSingle();
+    const participantGifts: TreeGiftItem[] = otherContributors.map((c) => ({
+      id: c.id,
+      label: `${c.nickname}'s Gift`,
+      ownerName: c.nickname,
+      style: mergeGiftStyle(c.gift_style),
+    }));
 
-        if (active && existing) {
-          const c = existing as TreeContributor;
-          setExistingId(c.id);
-          setNickname(c.nickname);
-          setPaymentPlatform(c.payment_platform);
-          setQrImageUrl(c.qr_image_url);
-          setBorderStyle(c.qr_border_style);
-          setGiftStyle(mergeGiftStyle(c.gift_style));
-          setStatus(c.status === "pending" ? "pending" : "approved");
-        }
-      }
-      if (active) setChecking(false);
+    const items = [ownerGift, ...participantGifts];
+
+    if (!hasLeft) {
+      const userLabel = nickname.trim() || "Your Gift";
+      items.push({
+        id: existingId ?? "live-user-gift",
+        label: `${userLabel} (You)`,
+        ownerName: `${userLabel} ★`,
+        highlighted: true,
+        style: giftStyle,
+      });
     }
 
-    loadSession();
-    return () => {
-      active = false;
-    };
-  }, [supabase, treeId]);
+    return items.slice(0, APP_LIMITS.maxGiftBoxesPerTree);
+  }, [existingId, giftStyle, hasLeft, nickname, otherContributors, tree]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     setError(null);
@@ -134,11 +143,6 @@ export function ContributorJoinForm({
     setError(null);
     setSuccess(null);
 
-    if (!supabase || !userId) {
-      setError("Please sign in first to add your gift to this tree.");
-      return;
-    }
-
     if (isLimitReached) {
       setError(
         `This tree has reached the maximum limit of ${APP_LIMITS.maxContributorsPerTree} contributors.`
@@ -156,56 +160,50 @@ export function ContributorJoinForm({
     try {
       let finalQrUrl = qrImageUrl;
       if (selectedFile) {
-        const ext = selectedFile.name.split(".").pop()?.toLowerCase() || "png";
-        const filePath = `${userId}/contrib-${treeId}-${Date.now()}.${ext}`;
-        const { error: uploadError } = await supabase.storage
-          .from("qr-codes")
-          .upload(filePath, selectedFile, { cacheControl: "3600", upsert: true });
-        if (uploadError) throw uploadError;
-        const { data: pub } = supabase.storage
-          .from("qr-codes")
-          .getPublicUrl(filePath);
-        finalQrUrl = pub.publicUrl;
+        const fd = new FormData();
+        fd.append("file", selectedFile);
+        const upRes = await fetch("/api/qr/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const upData = (await upRes.json()) as { url?: string; error?: string };
+        if (!upRes.ok || !upData.url) {
+          throw new Error(upData.error || "Failed to upload QR code.");
+        }
+        finalQrUrl = upData.url;
       }
 
       if (!finalQrUrl || finalQrUrl === "/demo-qr.svg") {
         throw new Error("Please upload your payment QR code before joining.");
       }
 
-      const nextStatus = existingId
-        ? status ?? "approved"
-        : requireApproval
-          ? "pending"
-          : "approved";
-
-      const { data, error: upsertError } = await supabase
-        .from("tree_contributors")
-        .upsert(
-          {
-            tree_id: treeId,
-            user_id: userId,
-            nickname: cleanName,
-            payment_platform: paymentPlatform,
-            qr_image_url: finalQrUrl,
-            qr_border_style: borderStyle,
-            gift_style: giftStyle,
-            status: nextStatus,
-          },
-          { onConflict: "tree_id,user_id" }
-        )
-        .select("id, status")
-        .single();
-
-      if (upsertError) throw upsertError;
-      if (data) {
-        setExistingId(data.id);
-        setStatus(data.status === "pending" ? "pending" : "approved");
+      const res = await fetch("/api/contributors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tree_id: tree.id,
+          nickname: cleanName,
+          payment_platform: paymentPlatform,
+          qr_image_url: finalQrUrl,
+          qr_border_style: borderStyle,
+          gift_style: giftStyle,
+        }),
+      });
+      const data = (await res.json()) as {
+        id?: string;
+        status?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Could not save your contribution.");
       }
 
+      if (data.id) setExistingId(data.id);
+      setHasLeft(false);
       setQrImageUrl(finalQrUrl);
       setSelectedFile(null);
       setSuccess(
-        nextStatus === "pending"
+        data.status === "pending" || (!existingId && Boolean(tree.require_approval))
           ? "Your gift was submitted and is waiting for the tree owner's approval!"
           : "Your gift is now live under the Christmas tree!"
       );
@@ -219,17 +217,17 @@ export function ContributorJoinForm({
   };
 
   const handleLeave = async () => {
-    if (!supabase || !existingId) return;
+    if (!existingId) return;
     setLeaving(true);
     setError(null);
     try {
-      const { error: delError } = await supabase
-        .from("tree_contributors")
-        .delete()
-        .eq("id", existingId);
-      if (delError) throw delError;
+      const res = await fetch(
+        `/api/contributors?id=${encodeURIComponent(existingId)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) throw new Error("Could not leave tree.");
       setExistingId(null);
-      setStatus(null);
+      setHasLeft(true);
       setSuccess("You have left this Christmas tree.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not leave tree.");
@@ -238,20 +236,12 @@ export function ContributorJoinForm({
     }
   };
 
-  if (checking) {
+  if (!initialUserId) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <Loader2 className="h-7 w-7 animate-spin text-gold-bright" />
-      </div>
-    );
-  }
-
-  if (!userId) {
-    return (
-      <div className="wonderland-card mx-auto max-w-md rounded-3xl p-7 text-center">
+      <div className="wonderland-card relative z-10 mx-auto max-w-md rounded-3xl p-7 text-center">
         <Sparkles className="mx-auto mb-3 h-8 w-8 text-gold-bright" />
         <h2 className="font-display text-2xl font-bold text-warm-white">
-          Sign In to Join {treeOwnerNickname}&rsquo;s Tree
+          Sign In to Join {tree.nickname}&rsquo;s Tree
         </h2>
         <p className="mt-2 text-sm text-warm-white/75">
           Sign in so only you can manage your payment QR code and gift box on
@@ -269,15 +259,71 @@ export function ContributorJoinForm({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      <section className="wonderland-card rounded-3xl p-6 sm:p-7 lg:col-span-7">
+    <div className="relative z-10 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <Snowfall intensity={mergedTreeConfig.snowIntensity} />
+
+      {/* RIGHT SIDE on Desktop / TOP on Mobile: Real-Time Shared Christmas Tree Preview + QR Preview */}
+      <aside className="order-first flex flex-col gap-5 lg:order-last lg:col-span-6">
+        <div className="wonderland-card flex flex-col items-center rounded-3xl p-5 text-center sm:p-6">
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-gold/35 bg-emerald-deep/45 px-3 py-1 text-[11px] font-semibold tracking-wider text-gold-bright uppercase">
+            <Sparkles className="h-3 w-3" />
+            Live Shared Christmas Tree Preview
+          </div>
+          <p className="mt-1 text-xs text-warm-white/65">
+            Your gift (highlighted in gold) updates instantly as you customize.
+          </p>
+
+          <div className="mt-2 w-full">
+            <CelebrationCanvas
+              occasion={tree.occasion ?? "christmas"}
+              occasionLabel={tree.occasion_label}
+              config={mergedTreeConfig}
+              gifts={liveTreeGifts}
+              onSelectGift={(gift) => setSelectedPreviewGift(gift.label)}
+              compact
+            />
+          </div>
+
+          {selectedPreviewGift && (
+            <p className="mt-2 rounded-full border border-gold/30 bg-midnight/85 px-3 py-1 text-xs font-medium text-gold-bright">
+              Selected: {selectedPreviewGift}
+            </p>
+          )}
+        </div>
+
+        <div className="wonderland-card flex flex-col items-center rounded-3xl p-6 text-center">
+          <span className="mb-2 text-xs font-semibold tracking-wider text-gold-bright uppercase">
+            Preview Your Contribution
+          </span>
+          <p className="mb-4 font-display text-xl font-bold text-warm-white">
+            {nickname.trim() || "Your Nickname"}
+          </p>
+          <QrBorderFrame
+            qrImageUrl={previewUrl || qrImageUrl}
+            borderStyle={borderStyle}
+            nickname={nickname.trim() || "Your Nickname"}
+            paymentPlatform={paymentPlatform}
+            size="sm"
+          />
+          <Link
+            href={`/t/${tree.slug}`}
+            className="mt-5 inline-flex items-center gap-1.5 rounded-xl border border-gold/35 bg-emerald-deep/40 px-4 py-2 text-xs font-semibold text-gold-bright hover:border-gold"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            View Public Tree
+          </Link>
+        </div>
+      </aside>
+
+      {/* LEFT SIDE on Desktop / BELOW on Mobile: Gift Customization Form */}
+      <section className="wonderland-card rounded-3xl p-6 sm:p-7 lg:col-span-6">
         <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-emerald-deep/45 px-3 py-1 text-[11px] font-semibold text-gold-bright uppercase">
           Contributor Invite • {activeContributorCount} /{" "}
           {APP_LIMITS.maxContributorsPerTree} Joined
         </div>
         <h1 className="mt-2 font-display text-2xl font-bold text-warm-white sm:text-3xl">
           Add Your Gift to{" "}
-          <span className="gold-text-gradient">{treeOwnerNickname}&rsquo;s</span>{" "}
+          <span className="gold-text-gradient">{tree.nickname}&rsquo;s</span>{" "}
           Tree
         </h1>
 
@@ -315,7 +361,10 @@ export function ContributorJoinForm({
               required
               maxLength={50}
               value={nickname}
-              onChange={(e) => setNickname(e.target.value)}
+              onChange={(e) => {
+                setNickname(e.target.value);
+                if (hasLeft) setHasLeft(false);
+              }}
               placeholder="e.g., Tita Grace, Kuya Paolo"
               className="w-full rounded-xl border border-gold/25 bg-midnight/80 px-4 py-2.5 text-sm text-warm-white placeholder:text-warm-white/35 focus:border-gold focus:outline-none"
             />
@@ -357,7 +406,9 @@ export function ContributorJoinForm({
             >
               <Upload className="mb-1.5 h-5 w-5 text-gold-bright" />
               <span className="text-sm font-medium text-warm-white">
-                {selectedFile ? selectedFile.name : "Choose QR image (PNG/JPG/WEBP)"}
+                {selectedFile
+                  ? selectedFile.name
+                  : "Choose QR image (PNG/JPG/WEBP)"}
               </span>
               <input
                 id="contrib-qr"
@@ -369,7 +420,6 @@ export function ContributorJoinForm({
             </label>
           </div>
 
-          {/* QR Border */}
           <div>
             <span className="mb-2 block text-xs font-semibold tracking-wide text-warm-white/80 uppercase">
               QR Border Style
@@ -392,7 +442,6 @@ export function ContributorJoinForm({
             </div>
           </div>
 
-          {/* Gift Box Appearance */}
           <div className="rounded-2xl border border-gold/20 bg-midnight/50 p-3.5">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold text-gold-bright uppercase">
@@ -407,7 +456,7 @@ export function ContributorJoinForm({
                 Shuffle
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
               <label className="flex flex-col gap-1 text-[11px] text-warm-white/75">
                 Wrap
                 <input
@@ -465,6 +514,17 @@ export function ContributorJoinForm({
                   <option value="sparkle">Sparkle</option>
                 </select>
               </label>
+              <label className="flex items-center gap-1.5 pt-4 text-xs text-warm-white/85">
+                <input
+                  type="checkbox"
+                  checked={giftStyle.glowEffect}
+                  onChange={(e) =>
+                    setGiftStyle({ ...giftStyle, glowEffect: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-gold"
+                />
+                Glow
+              </label>
             </div>
           </div>
 
@@ -492,32 +552,6 @@ export function ContributorJoinForm({
           </div>
         </form>
       </section>
-
-      {/* Live Preview */}
-      <aside className="flex flex-col gap-5 lg:col-span-5">
-        <div className="wonderland-card flex flex-col items-center rounded-3xl p-6 text-center">
-          <span className="mb-2 text-xs font-semibold tracking-wider text-gold-bright uppercase">
-            Preview Your Contribution
-          </span>
-          <p className="mb-4 font-display text-xl font-bold text-warm-white">
-            {nickname.trim() || "Your Nickname"}
-          </p>
-          <QrBorderFrame
-            qrImageUrl={previewUrl || qrImageUrl}
-            borderStyle={borderStyle}
-            nickname={nickname.trim() || "Your Nickname"}
-            paymentPlatform={paymentPlatform}
-            size="sm"
-          />
-          <Link
-            href={`/t/${treeSlug}`}
-            className="mt-5 inline-flex items-center gap-1.5 rounded-xl border border-gold/35 bg-emerald-deep/40 px-4 py-2 text-xs font-semibold text-gold-bright hover:border-gold"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            View Public Tree
-          </Link>
-        </div>
-      </aside>
     </div>
   );
 }

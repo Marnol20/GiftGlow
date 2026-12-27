@@ -12,6 +12,7 @@ export interface TreeGiftItem {
   id: string;
   label: string;
   ownerName?: string;
+  highlighted?: boolean;
   style?: Partial<GiftStyleConfig>;
   target?: GiftRevealTarget;
 }
@@ -281,7 +282,11 @@ export function ChristmasTree({
               className="group relative flex flex-col items-center focus-visible:outline-none"
             >
               <div
-                className={`relative ${compact ? "h-14 w-14" : "h-16 w-16 sm:h-[72px] sm:w-[72px]"} cursor-pointer rounded-xl ring-1 ring-gold/50 transition-shadow ${
+                className={`relative ${compact ? "h-14 w-14" : "h-16 w-16 sm:h-[72px] sm:w-[72px]"} cursor-pointer rounded-xl transition-shadow ${
+                  gift.highlighted
+                    ? "ring-2 ring-gold-bright shadow-[0_0_24px_rgba(245,208,97,0.7)]"
+                    : "ring-1 ring-gold/50"
+                } ${
                   style.glowEffect
                     ? "shadow-[0_10px_24px_rgba(0,0,0,0.5),0_0_18px_rgba(245,208,97,0.3)] group-hover:shadow-[0_0_26px_rgba(245,208,97,0.65)]"
                     : "shadow-[0_10px_24px_rgba(0,0,0,0.5)]"
@@ -344,7 +349,13 @@ export function ChristmasTree({
               </div>
 
               {gift.ownerName && (
-                <span className="mt-1.5 max-w-[84px] truncate rounded-full bg-midnight/85 px-2 py-0.5 text-[10px] font-semibold text-warm-white/90 ring-1 ring-gold/25">
+                <span
+                  className={`mt-1.5 max-w-[92px] truncate rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    gift.highlighted
+                      ? "bg-gold text-midnight ring-1 ring-gold-bright"
+                      : "bg-midnight/85 text-warm-white/90 ring-1 ring-gold/25"
+                  }`}
+                >
                   {gift.ownerName}
                 </span>
               )}

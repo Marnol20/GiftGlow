@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { Sparkles, TreePine } from "lucide-react";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import {
+  getDB,
+  mapContributorRow,
+  mapTreeRow,
+  type DbContributorRow,
+  type DbTreeRow,
+} from "@/lib/cloudflare/db";
+import { getSessionUser } from "@/lib/cloudflare/auth";
+import type { GiftGlowTree, TreeContributor } from "@/types/giftglow";
 import { ContributorJoinForm } from "@/components/ContributorJoinForm";
 
 interface InvitePageProps {
@@ -9,37 +17,65 @@ interface InvitePageProps {
 
 export default async function InvitePage({ params }: InvitePageProps) {
   const { token } = await params;
-  const supabase = await createServerSupabaseClient();
+  const db = await getDB();
 
-  let tree: {
-    id: string;
-    slug: string;
-    nickname: string;
-    require_approval: boolean;
-  } | null = null;
+  let tree: GiftGlowTree | null = null;
   let activeCount = 0;
+  let currentUserId: string | null = null;
+  let existingContribution: TreeContributor | null = null;
+  let otherContributors: TreeContributor[] = [];
 
-  if (supabase) {
-    const { data } = await supabase
-      .from("trees")
-      .select("id, slug, nickname, require_approval")
-      .eq("invite_token", token)
-      .maybeSingle();
+  if (db) {
+    const [treeRow, user] = await Promise.all([
+      db
+        .prepare("SELECT * FROM trees WHERE invite_token = ?")
+        .bind(token)
+        .first<DbTreeRow>(),
+      getSessionUser(db),
+    ]);
 
-    if (data) {
-      tree = data;
-      const { count } = await supabase
-        .from("tree_contributors")
-        .select("id", { count: "exact", head: true })
-        .eq("tree_id", data.id)
-        .in("status", ["approved", "pending"]);
-      activeCount = count ?? 0;
+    currentUserId = user?.id ?? null;
+
+    if (treeRow) {
+      tree = mapTreeRow(treeRow);
+      const [countRow, allContribsRes] = await Promise.all([
+        db
+          .prepare(
+            "SELECT COUNT(*) as cnt FROM tree_contributors WHERE tree_id = ? AND status IN ('approved', 'pending')"
+          )
+          .bind(tree.id)
+          .first<{ cnt: number }>(),
+        db
+          .prepare(
+            "SELECT * FROM tree_contributors WHERE tree_id = ? AND status = 'approved' ORDER BY created_at ASC LIMIT 20"
+          )
+          .bind(tree.id)
+          .all<DbContributorRow>(),
+      ]);
+
+      activeCount = countRow?.cnt ?? 0;
+      const mapped = (allContribsRes.results ?? []).map(mapContributorRow);
+
+      if (user) {
+        const ownRow = await db
+          .prepare(
+            "SELECT * FROM tree_contributors WHERE tree_id = ? AND user_id = ?"
+          )
+          .bind(tree.id, user.id)
+          .first<DbContributorRow>();
+        if (ownRow) {
+          existingContribution = mapContributorRow(ownRow);
+        }
+        otherContributors = mapped.filter((c) => c.user_id !== user.id);
+      } else {
+        otherContributors = mapped;
+      }
     }
   }
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-5xl px-4 py-8 sm:px-6">
-      <header className="mb-8 flex items-center justify-between">
+    <main className="mx-auto min-h-dvh w-full max-w-6xl px-4 py-8 sm:px-6">
+      <header className="relative z-10 mb-8 flex items-center justify-between">
         <Link
           href="/"
           className="inline-flex items-center gap-2 font-display text-xl font-bold"
@@ -74,11 +110,11 @@ export default async function InvitePage({ params }: InvitePageProps) {
         </div>
       ) : (
         <ContributorJoinForm
-          treeId={tree.id}
-          treeSlug={tree.slug}
-          treeOwnerNickname={tree.nickname}
-          requireApproval={Boolean(tree.require_approval)}
+          tree={tree}
+          otherContributors={otherContributors}
           activeContributorCount={activeCount}
+          initialUserId={currentUserId}
+          initialContribution={existingContribution}
         />
       )}
     </main>

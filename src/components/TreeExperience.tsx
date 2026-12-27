@@ -15,6 +15,7 @@ import type {
   GiftGlowTree,
   GiftRevealTarget,
   GiftStyleConfig,
+  OccasionId,
   TreeConfig,
   TreeContributor,
   TreeWish,
@@ -23,7 +24,7 @@ import {
   APP_LIMITS,
   FALLBACK_CHRISTMAS_MESSAGES,
 } from "@/lib/constants";
-import { createClient } from "@/lib/supabase/client";
+import { getOccasionConfig, OCCASION_LIST } from "@/lib/occasions";
 import { playHolidayChime } from "@/lib/sound";
 import {
   getBackgroundGradient,
@@ -31,7 +32,8 @@ import {
   mergeTreeConfig,
   randomizeGiftStyle,
 } from "@/lib/customization";
-import { ChristmasTree, type TreeGiftItem } from "./ChristmasTree";
+import { CelebrationCanvas } from "./CelebrationCanvas";
+import type { TreeGiftItem } from "./ChristmasTree";
 import { GiftRevealModal } from "./GiftRevealModal";
 import { Snowfall } from "./Snowfall";
 import { TreeCustomizerPanel } from "./TreeCustomizerPanel";
@@ -70,6 +72,10 @@ export function TreeExperience({
 
   // Demo sandbox state (never persisted to production)
   const [demoSandboxOpen, setDemoSandboxOpen] = useState(false);
+  const [activeOccasion, setActiveOccasion] = useState<OccasionId>(
+    tree.occasion ?? "christmas"
+  );
+  const occasionMeta = getOccasionConfig(activeOccasion);
   const [liveConfig, setLiveConfig] = useState<TreeConfig>(() =>
     mergeTreeConfig(tree.tree_config)
   );
@@ -82,10 +88,12 @@ export function TreeExperience({
 
   useEffect(() => {
     if (isDemo || trackedViewRef.current) return;
-    const supabase = createClient();
-    if (!supabase) return;
     trackedViewRef.current = true;
-    supabase.rpc("increment_tree_view", { tree_slug: tree.slug }).then(() => {});
+    fetch("/api/tree/analytics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: tree.slug, type: "view" }),
+    }).catch(() => {});
   }, [isDemo, tree.slug]);
 
   const pickRandomMessage = useCallback(
@@ -150,12 +158,11 @@ export function TreeExperience({
     setModalOpen(true);
 
     if (!isDemo) {
-      const supabase = createClient();
-      if (supabase) {
-        supabase
-          .rpc("increment_gift_open", { tree_slug: tree.slug })
-          .then(() => {});
-      }
+      fetch("/api/tree/analytics", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: tree.slug, type: "open" }),
+      }).catch(() => {});
     }
   };
 
@@ -181,12 +188,19 @@ export function TreeExperience({
     }
   };
 
+  const activeBg =
+    activeOccasion === "christmas"
+      ? getBackgroundGradient(liveConfig.backgroundStyle)
+      : occasionMeta.backgroundGradient;
+
   return (
     <main
       className="relative flex min-h-dvh flex-col items-center justify-between px-4 py-6 sm:px-6 sm:py-8"
-      style={{ background: getBackgroundGradient(liveConfig.backgroundStyle) }}
+      style={{ background: activeBg }}
     >
-      <Snowfall intensity={liveConfig.snowIntensity} />
+      <Snowfall
+        intensity={occasionMeta.showSnow ? liveConfig.snowIntensity : "off"}
+      />
 
       {/* Top navigation bar */}
       <header className="relative z-10 flex w-full max-w-3xl items-center justify-between">
@@ -258,12 +272,38 @@ export function TreeExperience({
 
         <h1 className="font-display text-3xl font-bold tracking-tight text-warm-white sm:text-4xl">
           <span className="gold-text-gradient">{tree.nickname}&rsquo;s</span>{" "}
-          Christmas Tree
+          {activeOccasion === "christmas"
+            ? "Christmas Tree"
+            : activeOccasion === "custom" && tree.occasion_label
+              ? tree.occasion_label
+              : `${occasionMeta.name} Celebration`}
         </h1>
         <p className="mt-2 max-w-md text-sm text-warm-white/75">
-          {tree.greeting ||
-            "Merry Christmas! Click any glowing gift box below to reveal a holiday message and payment QR code."}
+          {isDemo
+            ? occasionMeta.defaultGreeting
+            : tree.greeting || occasionMeta.defaultGreeting}
         </p>
+
+        {/* Demo Quick Occasion Switcher */}
+        {isDemo && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+            {OCCASION_LIST.slice(0, 6).map((occ) => (
+              <button
+                key={occ.id}
+                type="button"
+                onClick={() => setActiveOccasion(occ.id)}
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  activeOccasion === occ.id
+                    ? "border-gold bg-emerald-deep/60 text-gold-bright"
+                    : "border-gold/25 bg-midnight/75 text-warm-white/80 hover:border-gold/60"
+                }`}
+              >
+                <span>{occ.emoji}</span>
+                <span>{occ.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Demo Sandbox Customizer Toggle */}
         {isDemo && (
@@ -298,7 +338,9 @@ export function TreeExperience({
         )}
 
         <div className="mt-4 w-full">
-          <ChristmasTree
+          <CelebrationCanvas
+            occasion={activeOccasion}
+            occasionLabel={tree.occasion_label}
             config={liveConfig}
             gifts={giftItems}
             onSelectGift={handleSelectGift}

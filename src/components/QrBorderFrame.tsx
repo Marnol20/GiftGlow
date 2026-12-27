@@ -57,19 +57,24 @@ export function QrBorderFrame({
 }: QrBorderFrameProps) {
   const style = BORDER_STYLES[borderStyle] ?? BORDER_STYLES["golden-wreath"];
   const platform = getPaymentPlatform(paymentPlatform);
-  const dimensions =
-    size === "sm" ? "w-44 h-44 sm:w-48 sm:h-48" : "w-56 h-56 sm:w-64 sm:h-64";
+
+  // Automatically adapts frame proportions to square, portrait (GCash/Maya), or landscape QRs
+  // while preserving natural aspect ratio, quiet zone, and responsive bounds.
+  const imgBoundsClass =
+    size === "sm"
+      ? "max-h-[260px] max-w-[210px] min-h-[140px] min-w-[140px]"
+      : "max-h-[340px] max-w-[270px] sm:max-h-[370px] sm:max-w-[300px] min-h-[160px] min-w-[160px]";
 
   return (
-    <div className="relative inline-flex flex-col items-center">
-      {/* Decorative outer border */}
+    <div className="relative inline-flex max-w-full flex-col items-center">
+      {/* Decorative outer border automatically hugs the QR's natural proportions */}
       <div
-        className={`relative rounded-3xl p-3 sm:p-3.5 transition-all duration-300 ${style.outerClass}`}
+        className={`relative inline-flex items-center justify-center rounded-3xl p-3 sm:p-3.5 transition-all duration-300 ${style.outerClass}`}
       >
-        {/* Corner festive accents */}
+        {/* Corner festive accents positioned outside the quiet zone */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -top-2 -left-2 flex h-7 w-7 items-center justify-center rounded-full bg-midnight text-gold-bright shadow-md ring-1 ring-gold/60"
+          className="pointer-events-none absolute -top-2.5 -left-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-midnight text-gold-bright shadow-md ring-1 ring-gold/60"
         >
           {borderStyle === "frosted-holly" ? (
             <Snowflake className="h-3.5 w-3.5" />
@@ -81,7 +86,7 @@ export function QrBorderFrame({
         </span>
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-midnight text-gold-bright shadow-md ring-1 ring-gold/60"
+          className="pointer-events-none absolute -bottom-2.5 -right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-midnight text-gold-bright shadow-md ring-1 ring-gold/60"
         >
           {borderStyle === "frosted-holly" ? (
             <Snowflake className="h-3.5 w-3.5" />
@@ -90,26 +95,22 @@ export function QrBorderFrame({
           )}
         </span>
 
-        {/* Crisp pure-white quiet zone for guaranteed QR scanner readability */}
+        {/* Crisp pure-white quiet zone that wraps tightly around any aspect ratio */}
         <div
-          className={`rounded-2xl bg-white p-3.5 sm:p-4 shadow-inner ${style.innerAccent}`}
+          className={`flex items-center justify-center rounded-2xl bg-white p-3.5 sm:p-4 shadow-inner ${style.innerAccent}`}
         >
-          <div className={`relative overflow-hidden rounded-lg bg-white ${dimensions}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={qrImageUrl}
-              alt={`${nickname}'s ${platform.name} QR Code`}
-              className="h-full w-full object-contain"
-              loading="eager"
-            />
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={qrImageUrl}
+            alt={`${nickname}'s ${platform.name} QR Code`}
+            className={`block h-auto w-auto rounded-lg object-contain ${imgBoundsClass}`}
+            loading="eager"
+          />
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-        <span
-          className="inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-midnight-light/90 px-3 py-1 text-xs font-semibold text-warm-white"
-        >
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-midnight-light/90 px-3 py-1 text-xs font-semibold text-warm-white">
           <span
             className="h-2 w-2 rounded-full"
             style={{ backgroundColor: platform.accentColor }}

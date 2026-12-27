@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getDB } from "@/lib/cloudflare/db";
 import { DEMO_TREE } from "@/lib/constants";
 
 export const size = {
@@ -18,15 +18,14 @@ export default async function OpenGraphImage({
   let nickname = normalizedSlug === "demo" ? DEMO_TREE.nickname : normalizedSlug;
 
   if (normalizedSlug !== "demo") {
-    const supabase = await createServerSupabaseClient();
-    if (supabase) {
-      const { data } = await supabase
-        .from("trees")
-        .select("nickname")
-        .eq("slug", normalizedSlug)
-        .maybeSingle();
-      if (data?.nickname) {
-        nickname = data.nickname;
+    const db = await getDB();
+    if (db) {
+      const row = await db
+        .prepare("SELECT nickname FROM trees WHERE slug = ?")
+        .bind(normalizedSlug)
+        .first<{ nickname: string }>();
+      if (row?.nickname) {
+        nickname = row.nickname;
       }
     }
   }
@@ -79,7 +78,7 @@ export default async function OpenGraphImage({
             textAlign: "center",
           }}
         >
-          Tap a glowing gift box to reveal a holiday message &amp; GCash QR
+          Tap a glowing gift box to reveal a holiday message &amp; payment QR
         </div>
       </div>
     ),

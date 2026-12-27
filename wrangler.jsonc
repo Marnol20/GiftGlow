@@ -8,6 +8,13 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "giftglow-db",
+      "database_id": "37fcfb21-d7a5-49ba-8216-a992be225065"
+    }
+  ],
   "observability": {
     "enabled": true,
     "traces": {

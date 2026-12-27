@@ -21,7 +21,6 @@ import {
   Upload,
   UserPlus,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import {
   ALLOWED_QR_MIME_TYPES,
   APP_LIMITS,
@@ -35,12 +34,15 @@ import { mergeGiftStyle, mergeTreeConfig } from "@/lib/customization";
 import type {
   GiftGlowTree,
   GiftStyleConfig,
+  OccasionId,
   PaymentPlatformId,
   QrBorderStyle,
   TreeConfig,
   TreeContributor,
 } from "@/types/giftglow";
-import { ChristmasTree } from "./ChristmasTree";
+import { getOccasionConfig } from "@/lib/occasions";
+import { CelebrationCanvas } from "./CelebrationCanvas";
+import { OccasionSelector } from "./OccasionSelector";
 import { OnboardingTutorial } from "./OnboardingTutorial";
 import { QrBorderFrame } from "./QrBorderFrame";
 import { TreeCustomizerPanel } from "./TreeCustomizerPanel";
@@ -56,14 +58,14 @@ function sanitizeSlug(value: string): string {
 
 export function TreeBuilder() {
   const router = useRouter();
-  const supabase = createClient();
 
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   const [nickname, setNickname] = useState("");
   const [slug, setSlug] = useState("");
+  const [occasion, setOccasion] = useState<OccasionId>("christmas");
+  const [occasionLabel, setOccasionLabel] = useState("");
   const [greeting, setGreeting] = useState(
     "Merry Christmas! Click any glowing gift box below to unwrap a holiday surprise."
   );
@@ -75,6 +77,25 @@ export function TreeBuilder() {
   const [historyIndex, setHistoryIndex] = useState(0);
   const [giftStyle, setGiftStyle] = useState<GiftStyleConfig>(DEFAULT_GIFT_STYLE);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+
+  const [qrImageUrl, setQrImageUrl] = useState<string>("/demo-qr.svg");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  const [savedSlug, setSavedSlug] = useState<string | null>(null);
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [requireApproval, setRequireApproval] = useState(false);
+  const [contributors, setContributors] = useState<TreeContributor[]>([]);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [viewCount, setViewCount] = useState(0);
+  const [giftOpenCount, setGiftOpenCount] = useState(0);
+  const [wishCount, setWishCount] = useState(0);
+  const [customMessages, setCustomMessages] = useState<string[]>([]);
+  const [newMessageInput, setNewMessageInput] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   const updateTreeConfig = (next: TreeConfig) => {
     setTreeConfig(next);
@@ -103,136 +124,73 @@ export function TreeBuilder() {
     } catch {
       // Ignore storage restrictions
     }
-    if (supabase && userId) {
-      await supabase.from("user_profiles").upsert(
-        {
-          user_id: userId,
-          tutorial_completed: true,
-          tutorial_completed_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" }
-      );
-    }
+    fetch("/api/tutorial", { method: "POST" }).catch(() => {});
   };
-  const [qrImageUrl, setQrImageUrl] = useState<string>("/demo-qr.svg");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-
-  const [savedSlug, setSavedSlug] = useState<string | null>(null);
-  const [treeId, setTreeId] = useState<string | null>(null);
-  const [inviteToken, setInviteToken] = useState<string | null>(null);
-  const [requireApproval, setRequireApproval] = useState(false);
-  const [contributors, setContributors] = useState<TreeContributor[]>([]);
-  const [copiedInvite, setCopiedInvite] = useState(false);
-  const [viewCount, setViewCount] = useState(0);
-  const [giftOpenCount, setGiftOpenCount] = useState(0);
-  const [wishCount, setWishCount] = useState(0);
-  const [customMessages, setCustomMessages] = useState<string[]>([]);
-  const [newMessageInput, setNewMessageInput] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
+    async function loadData() {
+      try {
+        const res = await fetch("/api/auth/me");
+        const data = (await res.json()) as {
+          user: { id: string; email: string; tutorial_completed: boolean } | null;
+          tree: GiftGlowTree | null;
+          contributors: TreeContributor[];
+          wishCount: number;
+        };
 
-    async function loadUserAndTree() {
-      if (!supabase) {
-        if (active) setCheckingAuth(false);
-        return;
-      }
+        if (!active) return;
 
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+        if (!data.user) {
+          router.replace("/login");
+          return;
+        }
 
-      if (!active) return;
+        setUserEmail(data.user.email);
 
-      if (!user) {
-        router.replace("/login");
-        return;
-      }
-
-      setUserId(user.id);
-      setUserEmail(user.email ?? null);
-
-      const [{ data: existingTree }, { data: profile }] = await Promise.all([
-        supabase
-          .from("trees")
-          .select(
-            "id, slug, nickname, greeting, payment_platform, qr_image_url, qr_border_style, invite_token, require_approval, tree_config, owner_gift_style, view_count, gift_open_count, custom_messages"
-          )
-          .eq("user_id", user.id)
-          .maybeSingle(),
-        supabase
-          .from("user_profiles")
-          .select("tutorial_completed")
-          .eq("user_id", user.id)
-          .maybeSingle(),
-      ]);
-
-      if (active) {
         const localDone =
           typeof window !== "undefined" &&
           localStorage.getItem("giftglow_tutorial_done") === "true";
-        if (!profile?.tutorial_completed && !localDone && !existingTree) {
+        if (!data.user.tutorial_completed && !localDone && !data.tree) {
           setTutorialOpen(true);
         }
-      }
 
-      if (active && existingTree) {
-        const tree = existingTree as GiftGlowTree;
-        setTreeId(tree.id);
-        setNickname(tree.nickname);
-        setSlug(tree.slug);
-        setSavedSlug(tree.slug);
-        setInviteToken(tree.invite_token ?? null);
-        setRequireApproval(Boolean(tree.require_approval));
-        if (tree.greeting) setGreeting(tree.greeting);
-        setPaymentPlatform(tree.payment_platform ?? "gcash");
-        setBorderStyle(tree.qr_border_style);
-        setQrImageUrl(tree.qr_image_url);
-        const loadedConfig = mergeTreeConfig(tree.tree_config);
-        setTreeConfig(loadedConfig);
-        setHistory([loadedConfig]);
-        setHistoryIndex(0);
-        setGiftStyle(mergeGiftStyle(tree.owner_gift_style));
-        setViewCount(tree.view_count ?? 0);
-        setGiftOpenCount(tree.gift_open_count ?? 0);
-        setCustomMessages(tree.custom_messages ?? []);
-
-        const [{ count }, { data: contribRows }] = await Promise.all([
-          supabase
-            .from("tree_wishes")
-            .select("id", { count: "exact", head: true })
-            .eq("tree_id", tree.id),
-          supabase
-            .from("tree_contributors")
-            .select(
-              "id, tree_id, nickname, payment_platform, qr_image_url, qr_border_style, status"
-            )
-            .eq("tree_id", tree.id)
-            .order("created_at", { ascending: false }),
-        ]);
-
-        if (active && typeof count === "number") {
-          setWishCount(count);
+        if (data.tree) {
+          const t = data.tree;
+          setNickname(t.nickname);
+          setSlug(t.slug);
+          setSavedSlug(t.slug);
+          setOccasion(t.occasion ?? "christmas");
+          setOccasionLabel(t.occasion_label ?? "");
+          setInviteToken(t.invite_token ?? null);
+          setRequireApproval(Boolean(t.require_approval));
+          if (t.greeting) setGreeting(t.greeting);
+          setPaymentPlatform(t.payment_platform ?? "gcash");
+          setBorderStyle(t.qr_border_style);
+          setQrImageUrl(t.qr_image_url);
+          const loadedCfg = mergeTreeConfig(t.tree_config);
+          setTreeConfig(loadedCfg);
+          setHistory([loadedCfg]);
+          setHistoryIndex(0);
+          setGiftStyle(mergeGiftStyle(t.owner_gift_style));
+          setViewCount(t.view_count ?? 0);
+          setGiftOpenCount(t.gift_open_count ?? 0);
+          setCustomMessages(t.custom_messages ?? []);
+          setContributors(data.contributors ?? []);
+          setWishCount(data.wishCount ?? 0);
         }
-        if (active && contribRows) {
-          setContributors(contribRows as TreeContributor[]);
-        }
+      } catch {
+        // Fallback
+      } finally {
+        if (active) setCheckingAuth(false);
       }
-
-      if (active) setCheckingAuth(false);
     }
 
-    loadUserAndTree();
-
+    loadData();
     return () => {
       active = false;
     };
-  }, [router, supabase]);
+  }, [router]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     setError(null);
@@ -240,7 +198,7 @@ export function TreeBuilder() {
     if (!file) return;
 
     if (!ALLOWED_QR_MIME_TYPES.includes(file.type)) {
-      setError("Please upload a PNG, JPEG, or WEBP image of your GCash QR code.");
+      setError("Please upload a PNG, JPEG, or WEBP image of your payment QR code.");
       return;
     }
 
@@ -250,19 +208,13 @@ export function TreeBuilder() {
     }
 
     setSelectedFile(file);
-    const objectUrl = URL.createObjectURL(file);
-    setPreviewUrl(objectUrl);
+    setPreviewUrl(URL.createObjectURL(file));
   };
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccess(null);
-
-    if (!supabase || !userId) {
-      setError("Please configure Supabase and sign in to save your tree.");
-      return;
-    }
 
     const cleanNickname = nickname.trim();
     const cleanSlug = sanitizeSlug(slug);
@@ -273,7 +225,9 @@ export function TreeBuilder() {
     }
 
     if (cleanSlug.length < 3 || cleanSlug === "demo") {
-      setError("Please choose a unique link slug (at least 3 characters, not 'demo').");
+      setError(
+        "Please choose a unique link slug (at least 3 characters, not 'demo')."
+      );
       return;
     }
 
@@ -282,70 +236,63 @@ export function TreeBuilder() {
       let finalQrUrl = qrImageUrl;
 
       if (selectedFile) {
-        const ext = selectedFile.name.split(".").pop()?.toLowerCase() || "png";
-        const filePath = `${userId}/gcash-qr-${Date.now()}.${ext}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from("qr-codes")
-          .upload(filePath, selectedFile, {
-            cacheControl: "3600",
-            upsert: true,
-          });
-
-        if (uploadError) throw uploadError;
-
-        const { data: publicUrlData } = supabase.storage
-          .from("qr-codes")
-          .getPublicUrl(filePath);
-
-        finalQrUrl = publicUrlData.publicUrl;
+        const fd = new FormData();
+        fd.append("file", selectedFile);
+        const upRes = await fetch("/api/qr/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const upData = (await upRes.json()) as { url?: string; error?: string };
+        if (!upRes.ok || !upData.url) {
+          throw new Error(upData.error || "Could not upload QR code.");
+        }
+        finalQrUrl = upData.url;
       }
 
       if (!finalQrUrl || finalQrUrl === "/demo-qr.svg") {
-        throw new Error("Please upload your GCash QR code image before saving.");
+        throw new Error("Please upload your payment QR code image before saving.");
       }
 
-      const { data: savedRow, error: upsertError } = await supabase
-        .from("trees")
-        .upsert(
-          {
-            user_id: userId,
-            nickname: cleanNickname,
-            slug: cleanSlug,
-            greeting: greeting.trim() || "Merry Christmas!",
-            payment_platform: paymentPlatform,
-            qr_image_url: finalQrUrl,
-            qr_border_style: borderStyle,
-            require_approval: requireApproval,
-            tree_config: treeConfig,
-            owner_gift_style: giftStyle,
-            custom_messages: customMessages.slice(0, APP_LIMITS.maxCustomMessages),
-          },
-          { onConflict: "user_id" }
-        )
-        .select("id, invite_token")
-        .single();
-
-      if (upsertError) {
-        if (upsertError.code === "23505") {
-          throw new Error("That tree link is already taken. Try another slug!");
-        }
-        throw upsertError;
+      const res = await fetch("/api/tree", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nickname: cleanNickname,
+          slug: cleanSlug,
+          occasion,
+          occasion_label: occasion === "custom" ? occasionLabel.trim() : null,
+          greeting: greeting.trim() || getOccasionConfig(occasion).defaultGreeting,
+          payment_platform: paymentPlatform,
+          qr_image_url: finalQrUrl,
+          qr_border_style: borderStyle,
+          require_approval: requireApproval,
+          tree_config: treeConfig,
+          owner_gift_style: giftStyle,
+          custom_messages: customMessages.slice(0, APP_LIMITS.maxCustomMessages),
+        }),
+      });
+      const data = (await res.json()) as {
+        tree?: GiftGlowTree;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Could not save your tree.");
       }
 
-      if (savedRow) {
-        setTreeId(savedRow.id);
-        setInviteToken(savedRow.invite_token ?? null);
+      if (data.tree) {
+        setInviteToken(data.tree.invite_token ?? null);
       }
 
       setQrImageUrl(finalQrUrl);
       setSelectedFile(null);
       setSavedSlug(cleanSlug);
       setSlug(cleanSlug);
-      setSuccess("Your GiftGlow tree is live and ready to share!");
+      setSuccess("Your GiftGlow tree is live on Cloudflare and ready to share!");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not save your tree. Please try again."
+        err instanceof Error
+          ? err.message
+          : "Could not save your tree. Please try again."
       );
     } finally {
       setSaving(false);
@@ -377,13 +324,10 @@ export function TreeBuilder() {
   };
 
   const handleRegenerateInvite = async () => {
-    if (!supabase || !treeId) return;
-    const { data, error: rpcError } = await supabase.rpc(
-      "regenerate_tree_invite_token",
-      { target_tree_id: treeId }
-    );
-    if (!rpcError && typeof data === "string") {
-      setInviteToken(data);
+    const res = await fetch("/api/tree", { method: "PATCH" });
+    const data = (await res.json()) as { invite_token?: string };
+    if (res.ok && data.invite_token) {
+      setInviteToken(data.invite_token);
       setSuccess("Generated a fresh contributor invite link!");
     }
   };
@@ -392,34 +336,33 @@ export function TreeBuilder() {
     contributorId: string,
     nextStatus: "approved" | "removed"
   ) => {
-    if (!supabase) return;
     if (nextStatus === "removed") {
-      const { error: delError } = await supabase
-        .from("tree_contributors")
-        .delete()
-        .eq("id", contributorId);
-      if (!delError) {
+      const res = await fetch(
+        `/api/contributors?id=${encodeURIComponent(contributorId)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
         setContributors((prev) => prev.filter((c) => c.id !== contributorId));
       }
       return;
     }
 
-    const { error: updError } = await supabase
-      .from("tree_contributors")
-      .update({ status: nextStatus })
-      .eq("id", contributorId);
-    if (!updError) {
+    const res = await fetch("/api/contributors", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: contributorId, status: "approved" }),
+    });
+    if (res.ok) {
       setContributors((prev) =>
         prev.map((c) =>
-          c.id === contributorId ? { ...c, status: nextStatus } : c
+          c.id === contributorId ? { ...c, status: "approved" } : c
         )
       );
     }
   };
 
   const handleSignOut = async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
+    await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
     router.refresh();
   };
@@ -429,39 +372,6 @@ export function TreeBuilder() {
       <div className="flex min-h-dvh items-center justify-center">
         <Loader2 className="h-7 w-7 animate-spin text-gold-bright" />
       </div>
-    );
-  }
-
-  if (!supabase) {
-    return (
-      <main className="flex min-h-dvh flex-col items-center justify-center px-4 text-center">
-        <div className="wonderland-card max-w-lg rounded-3xl p-8">
-          <Sparkles className="mx-auto mb-3 h-8 w-8 text-gold-bright" />
-          <h1 className="font-display text-2xl font-bold text-warm-white">
-            Connect Supabase to Build Your Tree
-          </h1>
-          <p className="mt-2 text-sm text-warm-white/75">
-            Copy <code>.env.example</code> to <code>.env.local</code>, add your
-            Supabase URL and anon key, and run{" "}
-            <code>supabase/migrations/001_initial_schema.sql</code> in your
-            Supabase SQL Editor.
-          </p>
-          <div className="mt-6 flex justify-center gap-3">
-            <Link
-              href="/demo"
-              className="rounded-xl bg-gradient-to-r from-gold to-gold-bright px-5 py-2.5 text-sm font-bold text-midnight"
-            >
-              Try Demo Tree
-            </Link>
-            <Link
-              href="/"
-              className="rounded-xl border border-gold/35 px-5 py-2.5 text-sm font-semibold text-warm-white"
-            >
-              Home
-            </Link>
-          </div>
-        </div>
-      </main>
     );
   }
 
@@ -509,8 +419,8 @@ export function TreeBuilder() {
             Customize Your <span className="gold-text-gradient">GiftGlow Tree</span>
           </h1>
           <p className="mt-1.5 text-sm text-warm-white/70">
-            Set your nickname, upload your GCash QR code, and choose a festive
-            border.
+            Set your nickname, upload your payment QR code, decorate your tree,
+            and invite contributors.
           </p>
 
           {error && (
@@ -526,7 +436,18 @@ export function TreeBuilder() {
           )}
 
           <form onSubmit={handleSave} className="mt-6 space-y-5">
-            {/* Nickname */}
+            <div className="rounded-2xl border border-gold/20 bg-midnight/45 p-4">
+              <OccasionSelector
+                value={occasion}
+                customLabel={occasionLabel}
+                onChange={(next) => {
+                  setOccasion(next);
+                  setGreeting(getOccasionConfig(next).defaultGreeting);
+                }}
+                onChangeCustomLabel={setOccasionLabel}
+              />
+            </div>
+
             <div>
               <label
                 htmlFor="nickname"
@@ -551,7 +472,6 @@ export function TreeBuilder() {
               />
             </div>
 
-            {/* Custom Slug */}
             <div>
               <label
                 htmlFor="slug"
@@ -577,7 +497,23 @@ export function TreeBuilder() {
               </div>
             </div>
 
-            {/* Payment Platform Selector */}
+            <div>
+              <label
+                htmlFor="greeting"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-warm-white/80 uppercase"
+              >
+                Tree Greeting
+              </label>
+              <input
+                id="greeting"
+                type="text"
+                maxLength={180}
+                value={greeting}
+                onChange={(e) => setGreeting(e.target.value)}
+                className="w-full rounded-xl border border-gold/25 bg-midnight/80 px-4 py-2.5 text-sm text-warm-white focus:border-gold focus:outline-none"
+              />
+            </div>
+
             <div>
               <label
                 htmlFor="payment-platform"
@@ -605,7 +541,6 @@ export function TreeBuilder() {
               </p>
             </div>
 
-            {/* Payment QR Upload */}
             <div>
               <label
                 htmlFor="qr-upload"
@@ -619,7 +554,7 @@ export function TreeBuilder() {
               >
                 <Upload className="mb-2 h-5 w-5 text-gold-bright" />
                 <span className="text-sm font-medium text-warm-white">
-                  {selectedFile ? selectedFile.name : "Choose GCash QR image"}
+                  {selectedFile ? selectedFile.name : "Choose Payment QR image"}
                 </span>
                 <span className="mt-1 text-xs text-warm-white/55">
                   PNG, JPG, or WEBP • Max 3 MB
@@ -634,7 +569,6 @@ export function TreeBuilder() {
               </label>
             </div>
 
-            {/* Border Style Selector */}
             <div>
               <span className="mb-2 block text-xs font-semibold tracking-wide text-warm-white/80 uppercase">
                 QR Border Style
@@ -689,9 +623,6 @@ export function TreeBuilder() {
               <span className="mb-1.5 block text-xs font-semibold tracking-wide text-warm-white/80 uppercase">
                 Custom Christmas Messages (Optional)
               </span>
-              <p className="mb-2 text-xs text-warm-white/55">
-                Add personal holiday notes to mix into your gift reveals (up to 8).
-              </p>
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -748,7 +679,7 @@ export function TreeBuilder() {
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold to-gold-bright px-5 py-3 text-sm font-bold text-midnight shadow-lg shadow-gold/25 transition hover:brightness-105 disabled:opacity-60"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              Save My GiftGlow Tree
+              Save Changes
             </button>
           </form>
         </section>
@@ -757,9 +688,11 @@ export function TreeBuilder() {
         <aside className="flex flex-col gap-5 lg:col-span-5">
           <div className="wonderland-card flex flex-col items-center rounded-3xl p-5 text-center">
             <span className="mb-2 text-xs font-semibold tracking-wider text-gold-bright uppercase">
-              Live Tree &amp; Gift Preview
+              Live Celebration &amp; Gift Preview
             </span>
-            <ChristmasTree
+            <CelebrationCanvas
+              occasion={occasion}
+              occasionLabel={occasionLabel}
               config={treeConfig}
               gifts={[
                 {
@@ -827,9 +760,6 @@ export function TreeBuilder() {
               <h2 className="font-display text-lg font-semibold text-warm-white">
                 Share Your Tree
               </h2>
-              <p className="mt-1 text-xs text-warm-white/65">
-                Send this link to friends &amp; family so they can unwrap a gift:
-              </p>
               <div className="mt-3 flex items-center gap-2">
                 <code className="flex-1 truncate rounded-xl border border-gold/20 bg-midnight/90 px-3 py-2 text-xs text-gold-bright">
                   /t/{savedSlug}
@@ -873,18 +803,12 @@ export function TreeBuilder() {
                 <button
                   type="button"
                   onClick={handleRegenerateInvite}
-                  title="Regenerate invite link"
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-gold-bright hover:underline"
                 >
                   <RefreshCw className="h-3 w-3" />
                   Reset Link
                 </button>
               </div>
-              <p className="mt-1 text-xs text-warm-white/65">
-                Invite friends or family to add their own payment QR &amp; gift
-                box to your tree:
-              </p>
-
               <div className="mt-3 flex items-center gap-2">
                 <code className="flex-1 truncate rounded-xl border border-gold/20 bg-midnight/90 px-3 py-2 text-xs text-gold-bright">
                   /invite/{inviteToken}

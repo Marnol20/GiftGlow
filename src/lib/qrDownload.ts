@@ -86,43 +86,47 @@ export async function downloadFramedQrCard(options: {
     ctx.font = "700 42px Georgia, serif";
     ctx.fillText(nickname, width / 2, 128);
 
-    // Decorative outer QR border
+    // Proportionally fit QR image into available box while preserving exact aspect ratio
+    const maxQrW = 440;
+    const maxQrH = 480;
+    const scale = Math.min(maxQrW / img.width, maxQrH / img.height);
+    const drawW = Math.round(img.width * scale);
+    const drawH = Math.round(img.height * scale);
+
+    const qrPad = 26;
+    const quietW = drawW + qrPad * 2;
+    const quietH = drawH + qrPad * 2;
+    const borderPad = 24;
+    const frameW = quietW + borderPad * 2;
+    const frameH = quietH + borderPad * 2;
+    const frameX = Math.round((width - frameW) / 2);
+    const frameY = Math.round(165 + (530 - frameH) / 2);
+
     const palette = BORDER_PALETTES[borderStyle] ?? BORDER_PALETTES["golden-wreath"];
-    const frameX = 110;
-    const frameY = 175;
-    const frameSize = 500;
     const grad = ctx.createLinearGradient(
       frameX,
       frameY,
-      frameX + frameSize,
-      frameY + frameSize
+      frameX + frameW,
+      frameY + frameH
     );
     grad.addColorStop(0, palette.bgStart);
     grad.addColorStop(1, palette.bgEnd);
 
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.roundRect(frameX, frameY, frameSize, frameSize, 36);
+    ctx.roundRect(frameX, frameY, frameW, frameH, 34);
     ctx.fill();
 
-    // Pure-white quiet zone for instant GCash scanning
-    const quietX = frameX + 28;
-    const quietY = frameY + 28;
-    const quietSize = frameSize - 56;
+    // Pure-white quiet zone hugging the QR's natural proportions
+    const quietX = frameX + borderPad;
+    const quietY = frameY + borderPad;
     ctx.fillStyle = "#FFFFFF";
     ctx.beginPath();
-    ctx.roundRect(quietX, quietY, quietSize, quietSize, 24);
+    ctx.roundRect(quietX, quietY, quietW, quietH, 22);
     ctx.fill();
 
-    // Draw QR centered inside quiet zone with generous padding
-    const qrPad = 28;
-    const maxQr = quietSize - qrPad * 2;
-    const scale = Math.min(maxQr / img.width, maxQr / img.height);
-    const drawW = img.width * scale;
-    const drawH = img.height * scale;
-    const drawX = quietX + (quietSize - drawW) / 2;
-    const drawY = quietY + (quietSize - drawH) / 2;
-    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    // Draw QR centered inside quiet zone
+    ctx.drawImage(img, quietX + qrPad, quietY + qrPad, drawW, drawH);
 
     // Footer instruction
     ctx.fillStyle = "#FDFBF7";

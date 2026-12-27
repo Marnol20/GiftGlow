@@ -3,8 +3,7 @@
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Loader2, Sparkles } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { CheckCircle2, Loader2, Sparkles } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,48 +14,45 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const supabase = createClient();
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
-
-    if (!supabase) {
-      setError(
-        "Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local."
-      );
-      return;
-    }
-
     setLoading(true);
+
     try {
-      if (mode === "signup") {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email,
-          password,
-        });
-        if (signUpError) throw signUpError;
-        if (data.session) {
-          router.push("/dashboard");
-          router.refresh();
-        } else {
-          setNotice(
-            "Account created! Check your email to confirm your address, then sign in."
-          );
-        }
-      } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (signInError) throw signInError;
-        router.push("/dashboard");
-        router.refresh();
+      const endpoint =
+        mode === "signup" ? "/api/auth/signup" : "/api/auth/login";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        message?: string;
+      };
+
+      if (!res.ok) {
+        throw new Error(data.error || "Authentication failed.");
       }
+
+      if (mode === "signup") {
+        setNotice(
+          data.message ||
+            "Your account has been created successfully! You can now sign in."
+        );
+        setMode("signin");
+        return;
+      }
+
+      router.push("/dashboard");
+      router.refresh();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Authentication failed. Please try again."
+        err instanceof Error
+          ? err.message
+          : "Authentication failed. Please try again."
       );
     } finally {
       setLoading(false);
@@ -79,32 +75,20 @@ export default function LoginPage() {
         </h1>
         <p className="mt-1.5 text-sm text-warm-white/70">
           {mode === "signin"
-            ? "Sign in to manage your glowing Christmas tree and GCash QR."
-            : "Start building your personalized GiftGlow Christmas tree."}
+            ? "Sign in to manage your glowing Christmas tree and payment QR."
+            : "Create your GiftGlow account to build and share your Christmas tree."}
         </p>
 
-        {!supabase && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-gold/40 bg-gold/10 p-3 text-xs text-gold-bright">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              Supabase environment variables are not set yet. You can still{" "}
-              <Link href="/demo" className="underline">
-                try the Demo Tree
-              </Link>{" "}
-              while setting up your <code>.env.local</code>.
-            </span>
-          </div>
-        )}
-
         {error && (
-          <div className="mt-4 rounded-xl border border-red-400/40 bg-red-950/50 p-3 text-xs text-red-200">
+          <div className="mt-4 rounded-xl border border-red-400/40 bg-red-950/50 p-3 text-xs leading-relaxed text-red-200">
             {error}
           </div>
         )}
 
         {notice && (
-          <div className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-950/60 p-3 text-xs text-emerald-200">
-            {notice}
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-400/40 bg-emerald-950/60 p-3 text-xs leading-relaxed text-emerald-200">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{notice}</span>
           </div>
         )}
 
@@ -138,10 +122,10 @@ export default function LoginPage() {
               id="password"
               type="password"
               required
-              minLength={6}
+              minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Min 8 chars, letters & numbers"
               className="w-full rounded-xl border border-gold/25 bg-midnight/80 px-4 py-2.5 text-sm text-warm-white placeholder:text-warm-white/35 focus:border-gold focus:outline-none"
             />
           </div>
